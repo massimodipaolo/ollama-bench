@@ -12,7 +12,9 @@ import { normalizeMath } from '@/lib/markdown-math';
  * Model output rendered as Markdown: GFM (tables, task lists, strikethrough), LaTeX math (KaTeX) and ```mermaid
  * diagrams. Model output is untrusted: react-markdown ignores raw HTML and drops javascript: URLs; links open in a
  * new tab without referrer; images are shown as links instead of being loaded, so an answer can't make the page
- * fetch remote URLs; KaTeX runs with trust off (no \href/\url/\includegraphics) and Mermaid in strict mode.
+ * fetch remote URLs; KaTeX runs with trust off (no \href/\url/\includegraphics) and Mermaid in strict mode. Strict
+ * mode still lets a diagram reference remote images and CSS url()s: the Content-Security-Policy in next.config.ts
+ * keeps the browser from loading them.
  */
 
 type HastNode = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastNode[] };

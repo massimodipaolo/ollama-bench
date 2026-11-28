@@ -259,7 +259,9 @@ the whole page and one per case, and it applies to every model column of the cas
 preview renders GFM (tables, task lists), LaTeX math with KaTeX (`$…$`, `$$…$$`, and the `\(…\)` / `\[…\]` forms
 models often use) and ` ```mermaid ` diagrams. Dollar amounts such as `$5` stay text. Model output is untrusted:
 raw HTML is ignored, images are shown as links rather than loaded, KaTeX runs with `trust: false`, and Mermaid runs in
-strict mode. Scores always come from the raw text.
+strict mode. The app's Content-Security-Policy (`next.config.ts`) lets pages load images, media and fonts only from the
+app itself, so a diagram that references another host can't make the browser contact it. Scores always come from the
+raw text.
 
 ## Coding test (Terminal-Bench)
 
