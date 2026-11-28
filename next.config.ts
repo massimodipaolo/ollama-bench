@@ -1,13 +1,7 @@
 import type { NextConfig } from 'next';
 import { readInstalledVersions } from './src/lib/sdk-versions';
-
-/**
- * Images, media and fonts only from this origin (or local data:/blob: URLs). Model output is untrusted, and Mermaid's
- * strict mode still lets a diagram point at other hosts (image shapes, <img> in labels, CSS url() in classDef/style/
- * themeCSS) and loads them while it renders, so the browser must refuse those fetches. Every page carries it: a
- * client-side navigation keeps the policy of the document first loaded. Scripts and styles are left unrestricted.
- */
-const CONTENT_SECURITY_POLICY = "img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:";
+// the app's one Content-Security-Policy (why each directive, and why src/proxy.ts sends the same value): there
+import { CONTENT_SECURITY_POLICY } from './src/lib/security-headers';
 
 const nextConfig: NextConfig = {
   // the SDK versions this build compiles in, recorded with every session (src/lib/versions.ts): the standalone

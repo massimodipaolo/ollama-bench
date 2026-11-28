@@ -64,7 +64,7 @@ describe('framing: no site may frame the app (clickjacking past the same-origin 
   it.each(['/', '/run', '/models', '/sessions/1', '/api/tests'])('%s forbids every frame ancestor', (path) => {
     const res = proxy(request(path, { host: '127.0.0.1:3000' }));
     expect(passes(res)).toBe(true);
-    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('x-frame-options')).toBe('DENY');
   });
 
@@ -78,7 +78,7 @@ describe('framing: no site may frame the app (clickjacking past the same-origin 
       }),
     );
     expect(passes(res)).toBe(true);
-    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('x-frame-options')).toBe('DENY');
   });
 });

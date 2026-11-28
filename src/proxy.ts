@@ -1,12 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { CONTENT_SECURITY_POLICY } from '@/lib/security-headers';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 // A page framed by another site would still send same-origin API requests when clicked, which the checks below can't
-// tell from the user's own (clickjacking): no site may frame this app. The app frames none of its own pages.
+// tell from the user's own (clickjacking): no site may frame this app (frame-ancestors, in the app's one policy: this
+// header replaces the one next.config.ts sets, so it must carry every directive). The app frames none of its own pages.
 function pass() {
   const response = NextResponse.next();
-  response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+  response.headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
   response.headers.set('X-Frame-Options', 'DENY'); // browsers without CSP frame-ancestors
   return response;
 }
