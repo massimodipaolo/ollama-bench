@@ -183,6 +183,11 @@ if (reportOnly) {
   const configText = ['paths-ignore:', '  - node_modules', '  - .next', '  - .data', ''].join('\n');
   writeFileSync(config, configText);
 
+  // the state of the code being scanned: read now, when the sources are fingerprinted (a commit made while the scan
+  // runs, which takes many minutes, must not be reported as the one scanned)
+  const head = git(['rev-parse', '--short', 'HEAD']);
+  const dirty = git(['status', '--porcelain']);
+
   const dbState = step('Build database', () => {
     const fp = sourceFingerprint(cli, configText);
     const dbExists = existsSync(join(db, 'codeql-database.yml'));
@@ -224,8 +229,6 @@ if (reportOnly) {
     ]);
   });
 
-  const head = git(['rev-parse', '--short', 'HEAD']);
-  const dirty = git(['status', '--porcelain']);
   if (head) meta.push(['Commit', `${head}${dirty ? ' + uncommitted changes' : ''}`]);
   meta.push(['Database', dbState]);
 }

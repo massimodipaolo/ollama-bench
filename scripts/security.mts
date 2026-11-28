@@ -268,13 +268,15 @@ const ranNow: CheckResult[] = [];
 for (const check of selected) {
   step(TITLES[check], () => {
     const start = performance.now();
+    // the code this check sees: read when it starts (a full run lasts long enough for a commit in between)
+    const at = { commit: git(['rev-parse', '--short', 'HEAD']), dirty: !!git(['status', '--porcelain']) };
     let outcome: Outcome;
     try {
       outcome = RUNNERS[check]();
     } catch (e) {
       outcome = { status: 'error', reason: (e as Error).message, target: check, findings: [] };
     }
-    const result: CheckResult = { check, ...outcome, ranAt: Date.now(), commit, dirty, ms: performance.now() - start };
+    const result: CheckResult = { check, ...outcome, ranAt: Date.now(), ...at, ms: performance.now() - start };
     writeFileSync(join(checksDir, `${check}.json`), JSON.stringify(result, null, 2));
     ranNow.push(result);
     const what = result.status === 'findings' ? `${result.findings.length} finding(s)` : result.status;
