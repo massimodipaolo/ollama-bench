@@ -19,6 +19,8 @@ const OUT = 'fixtures/doc-to-markdown/reference';
 const only = process.argv.slice(2);
 const want = (k: string) => !only.length || only.includes(k);
 
+/** A line break inside a table cell: a placeholder until cell() has escaped the text, then written as <br>. */
+const CELL_BREAK = '\u0001';
 const cell = (s: string) =>
   s
     .replace(/\\/g, '\\\\')
@@ -27,7 +29,8 @@ const cell = (s: string) =>
     .replace(/>/g, '&gt;')
     .replace(/\r?\n/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replaceAll(CELL_BREAK, '<br>');
 function gfmTable(header: string[], rows: string[][]): string {
   const w = header.length;
   const line = (cs: string[]) => `| ${Array.from({ length: w }, (_, i) => cell(cs[i] ?? '')).join(' | ')} |`;
@@ -125,17 +128,18 @@ if (want('docx')) {
   const tables: string[] = [];
   html = html.replace(/<table>([\s\S]*?)<\/table>/g, (_m, inner: string) => {
     const rows = [...inner.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) =>
-      [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) =>
-        decode(
-          c[1]
-            .replace(/<\/p>\s*<p>/g, '<br>')
-            .replace(/<br\s*\/?>/g, '\u0000')
-            .replace(/<[^>]+>/g, ''),
-        )
-          .split('\u0000')
-          .map((x) => x.replace(/\s+/g, ' ').trim())
-          .filter(Boolean)
-          .join('<br>'),
+      [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(
+        (c) =>
+          decode(
+            c[1]
+              .replace(/<\/p>\s*<p>/g, '<br>')
+              .replace(/<br\s*\/?>/g, '\u0000')
+              .replace(/<[^>]+>/g, ''),
+          )
+            .split('\u0000')
+            .map((x) => x.replace(/\s+/g, ' ').trim())
+            .filter(Boolean)
+            .join(CELL_BREAK), // not a literal <br>: cell() escapes < and >
       ),
     );
     tables.push(gfmTable(rows[0], rows.slice(1)));
