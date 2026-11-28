@@ -1,8 +1,10 @@
 {
-  // Run & Debug configurations, in three groups of the launch list (presentation.group, sorted by name):
+  // Run & Debug configurations, in four groups of the launch list (presentation.group, sorted by name):
   //   1-run       the app: dev server, production server, Docker image
   //   2-bench     benchmark runs, and the AI SDK update that precedes a re-benchmark
-  //   3-security  dependency audit, image CVE scan, secret scan, CodeQL scan (all documented in scripts/README.md)
+  //   3-security  all checks in one report, dependency audit, image CVE scan, secret scan, CodeQL scan
+  //   4-test      the Vitest suite: once, watch, coverage, debugging the open test file, verify
+  // (security and test are documented in scripts/README.md)
   // Tasks they depend on live in .vscode/tasks.json.
   // Docker names, fixed by the workspace folder name (lowercase, as Docker requires): image <folder>:local
   // (e.g. ollama-bench:local), container and its hostname <folder>-local (e.g. ollama-bench-local).
@@ -160,6 +162,63 @@
       "command": "pnpm security:codeql --report md,html",
       "cwd": "${workspaceFolder}",
       "presentation": { "group": "3-security", "order": 4 }
+    },
+
+    // ---------- 4-test
+    {
+      // The whole Vitest suite, once (test/, see scripts/README.md "pnpm test"): a few seconds, no network, no keys.
+      "name": "test",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "pnpm test",
+      "cwd": "${workspaceFolder}",
+      "presentation": { "group": "4-test", "order": 1 }
+    },
+    {
+      // Re-runs the tests affected by each saved change; press h in its terminal for filters (a file, a test name).
+      "name": "test:watch",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "pnpm test:watch",
+      "cwd": "${workspaceFolder}",
+      "presentation": { "group": "4-test", "order": 2 }
+    },
+    {
+      // The suite with V8 coverage: .data/coverage/index.html per file and line. Fails if coverage drops below the
+      // thresholds in vitest.config.mts, and raises them when it grows (commit that change with the tests).
+      "name": "test:coverage",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "pnpm test:coverage",
+      "cwd": "${workspaceFolder}",
+      "presentation": { "group": "4-test", "order": 3 }
+    },
+    {
+      // Debugs the test file open in the editor: breakpoints in the test and in the code it calls. Vitest runs each
+      // file in a child process, which the debugger follows (autoAttachChildProcesses). Started through pnpm: running
+      // node_modules/vitest/vitest.mjs directly loads a second copy of Vitest and every test fails in test/setup.ts.
+      // No timeouts, so a test paused at a breakpoint doesn't fail after 20 s.
+      "name": "test:debug-file",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["vitest", "run", "${relativeFile}", "--testTimeout=0", "--hookTimeout=0"],
+      "cwd": "${workspaceFolder}",
+      "autoAttachChildProcesses": true,
+      "smartStep": true,
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**", "**/node_modules/**"],
+      "presentation": { "group": "4-test", "order": 4 }
+    },
+    {
+      // Typecheck, lint and the tests: before a commit, and after updating dependencies (the AI SDK contract tests
+      // in test/sdk/ name the behaviour that changed).
+      "name": "verify",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "pnpm verify",
+      "cwd": "${workspaceFolder}",
+      "presentation": { "group": "4-test", "order": 5 }
     }
   ]
 }

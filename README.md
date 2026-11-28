@@ -373,7 +373,7 @@ everything already done.
   versions of `ai`, `@ai-sdk/*`, `ai-sdk-ollama` and the `ollama` JS client (session header, run tables, CSV), so score
   changes can be traced to a library update.
 
-`.vscode/launch.json` (Run and Debug) groups its entries in three groups:
+`.vscode/launch.json` (Run and Debug) groups its entries in four groups:
 
 - **run:** `dev`, `start`, and `docker:run` (see [Docker](#docker)).
 - **bench:**
@@ -384,6 +384,8 @@ everything already done.
   - `ai-sdk:update` updates the packages, then runs the smoke test.
 - **security:** `security:all`, `security:audit`, `security:scout`, `security:secrets` and `security:codeql` (see
   [scripts/README.md](scripts/README.md#security-checks)).
+- **test:** `test`, `test:watch`, `test:coverage`, `test:debug-file` (the test file open in the editor, under the
+  debugger) and `verify` (see [scripts/README.md](scripts/README.md#pnpm-test)).
 
 Before the bench entries, stop any other app server: :3000 must be free, and benchmarks must run from one server at
 a time.

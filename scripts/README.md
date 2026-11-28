@@ -4,24 +4,25 @@ Command-line tools for running benchmarks, fetching data, maintaining reference 
 checks. Run them from the project root. The root [README](../README.md) explains the app and the tests these scripts
 work with.
 
-| Command                                                 | What it does                                                  | Needs                           | VS Code (Run and Debug)                                |
-| ------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------ |
-| [`pnpm test`](#pnpm-test)                               | The test suite (Vitest), with `test:coverage` and `verify`    | —                               | —                                                      |
-| [`pnpm smoke`](#pnpm-smoke)                             | One tiny call to Ollama and to each judge                     | `.env`                          | `ai-sdk:update` (after updating the SDK)               |
-| [`pnpm bench`](#pnpm-bench)                             | Batch runs: tests × models through the app's API              | the app running                 | `bench:dry-run`, `bench:quick`, `bench:terminal-bench` |
-| [`pnpm rejudge`](#pnpm-rejudge)                         | Re-judge a session, or repair broken verdicts                 | `.env`                          | —                                                      |
-| [`pnpm datasets:fetch`](#pnpm-datasetsfetch)            | Download the public benchmark datasets                        | network                         | —                                                      |
-| [`pnpm tb:verify`](#pnpm-tbverify)                      | Check the Terminal-Bench harness with the reference solutions | Docker                          | —                                                      |
-| [`pnpm security`](#pnpm-security)                       | All four checks below, one report of every finding            | the tools of each check         | `security:all`                                         |
-| [`pnpm security:codeql`](#pnpm-securitycodeql)          | CodeQL scan of the sources                                    | CodeQL CLI                      | `security:codeql`                                      |
-| [`pnpm audit --prod`](#pnpm-audit---prod)               | Known vulnerabilities in the production dependencies          | network                         | `security:audit`                                       |
-| [`docker scout cves`](#docker-scout)                    | CVEs in the Docker image: OS packages, Node, npm packages     | Docker, the image built         | `security:scout`                                       |
-| [`pnpm security:secrets`](#pnpm-securitysecrets)        | gitleaks on the whole history, the working tree and the image | gitleaks (Docker for the image) | `security:secrets`                                     |
-| [`build-doc2md-refs.mts`](#reference-data-builders)     | Rebuild the doc-to-markdown reference Markdown                | `.env` (PDF only)               | —                                                      |
-| [`render-pdf-pages.mjs`](#reference-data-builders)      | Render PDF pages to the image-recognition fixtures            | —                               | —                                                      |
-| [`judge-image-experiment.mts`](#judge-image-experiment) | One-off judge calibration experiment                          | `.env`                          | —                                                      |
+| Command                                                 | What it does                                                  | Needs                           | VS Code (Run and Debug)                                            |
+| ------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------ |
+| [`pnpm test`](#pnpm-test)                               | The test suite (Vitest), with `test:coverage` and `verify`    | —                               | `test`, `test:watch`, `test:coverage`, `test:debug-file`, `verify` |
+| [`pnpm smoke`](#pnpm-smoke)                             | One tiny call to Ollama and to each judge                     | `.env`                          | `ai-sdk:update` (after updating the SDK)                           |
+| [`pnpm bench`](#pnpm-bench)                             | Batch runs: tests × models through the app's API              | the app running                 | `bench:dry-run`, `bench:quick`, `bench:terminal-bench`             |
+| [`pnpm rejudge`](#pnpm-rejudge)                         | Re-judge a session, or repair broken verdicts                 | `.env`                          | —                                                                  |
+| [`pnpm datasets:fetch`](#pnpm-datasetsfetch)            | Download the public benchmark datasets                        | network                         | —                                                                  |
+| [`pnpm tb:verify`](#pnpm-tbverify)                      | Check the Terminal-Bench harness with the reference solutions | Docker                          | —                                                                  |
+| [`pnpm security`](#pnpm-security)                       | All four checks below, one report of every finding            | the tools of each check         | `security:all`                                                     |
+| [`pnpm security:codeql`](#pnpm-securitycodeql)          | CodeQL scan of the sources                                    | CodeQL CLI                      | `security:codeql`                                                  |
+| [`pnpm audit --prod`](#pnpm-audit---prod)               | Known vulnerabilities in the production dependencies          | network                         | `security:audit`                                                   |
+| [`docker scout cves`](#docker-scout)                    | CVEs in the Docker image: OS packages, Node, npm packages     | Docker, the image built         | `security:scout`                                                   |
+| [`pnpm security:secrets`](#pnpm-securitysecrets)        | gitleaks on the whole history, the working tree and the image | gitleaks (Docker for the image) | `security:secrets`                                                 |
+| [`build-doc2md-refs.mts`](#reference-data-builders)     | Rebuild the doc-to-markdown reference Markdown                | `.env` (PDF only)               | —                                                                  |
+| [`render-pdf-pages.mjs`](#reference-data-builders)      | Render PDF pages to the image-recognition fixtures            | —                               | —                                                                  |
+| [`judge-image-experiment.mts`](#judge-image-experiment) | One-off judge calibration experiment                          | `.env`                          | —                                                                  |
 
-The Run and Debug list groups its entries as **run** (`dev`, `start`, `docker:run`), **bench** and **security**.
+The Run and Debug list groups its entries as **run** (`dev`, `start`, `docker:run`), **bench**, **security** and
+**test**.
 
 `scripts/mcp/benchmark-server.mjs` isn't run by hand: the app starts it for the `mcp` test (see
 [Web search and MCP tests](../README.md#web-search-and-mcp-tests)).
@@ -186,7 +187,14 @@ ratchet. The thresholds in `vitest.config.mts` start at the current coverage, so
 `pnpm test:coverage`. When coverage grows, Vitest raises them in the config file itself; commit that change with the
 tests. Plain `pnpm test` doesn't measure coverage, and stays fast.
 
-**VS Code:** the "AI SDK: verify" task runs `pnpm verify`, then the smoke test.
+**VS Code:**
+
+- the **test** group in Run and Debug: `test`, `test:watch`, `test:coverage` and `verify` run the commands above.
+- `test:debug-file` runs the test file open in the editor under the debugger, so breakpoints work in the test and in
+  the code it calls. Vitest runs each file in a child process, which the debugger follows. Timeouts are off while
+  debugging, so a test paused at a breakpoint doesn't fail. It starts Vitest through pnpm: running
+  `node_modules/vitest/vitest.mjs` directly loads a second copy of Vitest, and every test fails in `test/setup.ts`.
+- the "AI SDK: verify" task runs `pnpm verify`, then the smoke test.
 
 ## `pnpm smoke`
 
