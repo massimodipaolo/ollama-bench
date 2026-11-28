@@ -51,6 +51,8 @@ beforeAll(async () => {
   ollama.routes['/api/tags'] = () => ({ models: [fakeModel('alpha:7b')] });
   // one answer looks like a spreadsheet formula: the export must not let it run in Excel
   ollama.replies.push(chatReply({ text: '=HYPERLINK("http://evil.example","click")' }));
+  // and two where a formula begins after a ';' or on a later line: a cell there in a ';' list-separator locale
+  ollama.replies.push(chatReply({ text: 'ok;=1+1' }), chatReply({ text: 'fine\n=1+1' }));
   textSession = await runSession({ testId: 'text-generation', lang: 'en', models: ['alpha:7b'], config: { judges: [] } });
 });
 
@@ -175,6 +177,15 @@ describe('GET /api/export (CSV)', () => {
     const { text } = await csv('?testId=text-generation&level=case');
     expect(text).not.toMatch(/(^|,)"?=HYPERLINK/m);
     expect(text).toContain(`"'=HYPERLINK(""http://evil.example"",""click"")"`);
+  });
+
+  it('case level: a formula after a ";" or a line break is neutralised too (Excel where ";" is the list separator)', async () => {
+    const { text } = await csv('?testId=text-generation&level=case');
+    expect(text).toContain(`,ok;'=1+1\r\n`);
+    expect(text).toContain(`,"fine\n'=1+1"\r\n`);
+    // read as such an Excel reads it: a cell begins after every ';', tab or line break, and quotes don't hold a cell
+    const cells = text.slice(1).split(/[;\t\r\n]/);
+    expect(cells.filter((c) => /^[\s"]*[=+\-@]/.test(c))).toEqual([]);
   });
 
   it('a model name cannot break out of the download file name', async () => {

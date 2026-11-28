@@ -5,10 +5,18 @@ import { runRows, type RunRow } from '@/lib/queries';
 
 const JUDGES = ['openai', 'google', 'anthropic'];
 
+/**
+ * CSV injection: a formula trigger (= + - @) gets an apostrophe wherever a spreadsheet may begin a cell. That is the
+ * start of the value, and also after a ';' (Excel splits this file there in locales whose list separator is ';'), a
+ * tab, or a line break (those locales see no quotes around this cell, so a line break ends the row).
+ */
 function csvCell(v: unknown): string {
   if (v == null) return '';
   const raw = typeof v === 'object' ? JSON.stringify(v) : String(v);
-  const s = /^[\u0000-\u0020]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  const s = (/^[\u0000-\u0020]*[=+\-@]/.test(raw) ? `'${raw}` : raw).replace(
+    /[;\t\r\n](?=[\u0000-\u0008\u000b\u000c\u000e-\u0020"]*[=+\-@])/g,
+    "$&'",
+  );
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 const csv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
