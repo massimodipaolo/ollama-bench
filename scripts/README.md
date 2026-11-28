@@ -70,7 +70,7 @@ pnpm verify                        # typecheck + lint + tests: before a commit, 
 - execution-time maths, size tiers and math normalisation;
 - the database migrations;
 - **security regression tests** for the request guard (`src/proxy.ts`): foreign or spoofed `Host`, cross-origin and
-  cross-site writes, non-JSON bodies;
+  cross-site writes, non-JSON bodies, framing by other sites;
 - **AI SDK contract tests** (`test/sdk/`): what the app sends to Ollama and reads back. They run the real `ai` +
   `ai-sdk-ollama` + `ollama` packages over real HTTP. Covered: streaming, token counts and decode speed, the session
   settings sent (num_ctx, seed, temperature, think, keep_alive), thinking, the tool-calling loop, structured output

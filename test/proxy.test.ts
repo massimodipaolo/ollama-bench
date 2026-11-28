@@ -59,3 +59,26 @@ describe('API writes: same origin only', () => {
     expect(passes(proxy(request('/api/tests', { headers: { 'content-type': 'text/plain' } })))).toBe(true);
   });
 });
+
+describe('framing: no site may frame the app (clickjacking past the same-origin checks)', () => {
+  it.each(['/', '/run', '/models', '/sessions/1', '/api/tests'])('%s forbids every frame ancestor', (path) => {
+    const res = proxy(request(path, { host: '127.0.0.1:3000' }));
+    expect(passes(res)).toBe(true);
+    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  it('also on a same-origin API write', () => {
+    const res = proxy(
+      request('/api/ollama/unload', {
+        method: 'POST',
+        host: '127.0.0.1:3000',
+        headers: { origin: 'http://127.0.0.1:3000', 'content-type': 'application/json' },
+        body: '{}',
+      }),
+    );
+    expect(passes(res)).toBe(true);
+    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+});

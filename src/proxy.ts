@@ -2,6 +2,15 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+// A page framed by another site would still send same-origin API requests when clicked, which the checks below can't
+// tell from the user's own (clickjacking): no site may frame this app. The app frames none of its own pages.
+function pass() {
+  const response = NextResponse.next();
+  response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+  response.headers.set('X-Frame-Options', 'DENY'); // browsers without CSP frame-ancestors
+  return response;
+}
+
 // API and page responses must not be reachable through a non-loopback host.
 export function proxy(request: NextRequest) {
   const host = request.headers.get('host');
@@ -16,7 +25,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.json({ error: 'This app is available only on the local machine' }, { status: 403 });
   }
 
-  if (!request.nextUrl.pathname.startsWith('/api/')) return NextResponse.next();
+  if (!request.nextUrl.pathname.startsWith('/api/')) return pass();
 
   const origin = request.headers.get('origin');
   if (origin) {
@@ -38,7 +47,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.json({ error: 'Expected application/json' }, { status: 415 });
   }
 
-  return NextResponse.next();
+  return pass();
 }
 
 export const config = {
