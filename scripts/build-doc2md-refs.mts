@@ -126,20 +126,20 @@ if (want('docx')) {
       .replace(/&#39;/g, "'")
       .replace(/&amp;/g, '&');
   const tables: string[] = [];
+  // a cell's lines are joined with CELL_BREAK, not a literal <br>: gfmTable's cell() escapes < and >
   html = html.replace(/<table>([\s\S]*?)<\/table>/g, (_m, inner: string) => {
     const rows = [...inner.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) =>
-      [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(
-        (c) =>
-          decode(
-            c[1]
-              .replace(/<\/p>\s*<p>/g, '<br>')
-              .replace(/<br\s*\/?>/g, '\u0000')
-              .replace(/<[^>]+>/g, ''),
-          )
-            .split('\u0000')
-            .map((x) => x.replace(/\s+/g, ' ').trim())
-            .filter(Boolean)
-            .join(CELL_BREAK), // not a literal <br>: cell() escapes < and >
+      [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) =>
+        decode(
+          c[1]
+            .replace(/<\/p>\s*<p>/g, '<br>')
+            .replace(/<br\s*\/?>/g, '\u0000')
+            .replace(/<[^>]+>/g, ''),
+        )
+          .split('\u0000')
+          .map((x) => x.replace(/\s+/g, ' ').trim())
+          .filter(Boolean)
+          .join(CELL_BREAK),
       ),
     );
     tables.push(gfmTable(rows[0], rows.slice(1)));
