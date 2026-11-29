@@ -326,7 +326,7 @@ the staged changes for secrets and lints them (see
 
 | Check                                            | Looks at                         | Finds                                                                            | Time        |
 | ------------------------------------------------ | -------------------------------- | -------------------------------------------------------------------------------- | ----------- |
-| [`pnpm security:codeql`](#pnpm-securitycodeql)   | our source code                  | vulnerable patterns: injection, unsafe file or network use, …                    | 15–20 min   |
+| [`pnpm security:codeql`](#pnpm-securitycodeql)   | our source code                  | vulnerable patterns: injection, unsafe file or network use, …                    | about 1 min |
 | [`pnpm audit --prod`](#pnpm-audit---prod)        | `pnpm-lock.yaml`                 | published advisories for the npm packages the app depends on                     | seconds     |
 | [`docker scout cves`](#docker-scout)             | the built image                  | CVEs in Alpine packages, Node itself and every npm package in the image          | 1–2 min     |
 | [`pnpm security:secrets`](#pnpm-securitysecrets) | git history, working tree, image | secrets outside `.env`: committed, in build output or logs, baked into the image | about 1 min |
@@ -413,67 +413,81 @@ usage error.
 
 **VS Code:** every security entry runs `pnpm security`, so each one updates the report:
 
-| Entry               | Runs                                                    | When                          |
-| ------------------- | ------------------------------------------------------- | ----------------------------- |
-| `security:pre-push` | `pnpm security --build audit scout secrets semgrep`     | before a push or pull request |
-| `security:all`      | `pnpm security --build`                                 | when CodeQL is due too        |
-| `security:<check>`  | `pnpm security <check>` (scout: then `recommendations`) | after fixing what it found    |
-| `security:codeql`   | `pnpm security codeql`                                  | weekly (20–30 minutes)        |
+| Entry              | Runs                                                    | When                          |
+| ------------------ | ------------------------------------------------------- | ----------------------------- |
+| `security:all`     | `pnpm security --build`                                 | before a push or pull request |
+| `security:<check>` | `pnpm security <check>` (scout: then `recommendations`) | after fixing what it found    |
 
-`security:scout` and `security:secrets` scan the image as it is: `security:pre-push` and `security:all` rebuild it
+`security:scout` and `security:secrets` scan the image as it is: `security:all` rebuilds it
 first.
 
 ## `pnpm security:codeql`
 
 Runs the JavaScript/TypeScript `security-extended` CodeQL queries locally, the same suite GitHub runs on every pull
-request. It takes a few minutes, too long for the pre-commit hook.
+request. About a minute, database rebuild included: too long for the pre-commit hook.
+
+**Install the CLI in a folder of its own**, e.g. `%LOCALAPPDATA%\codeql-home\codeql\` (unzip
+[codeql-cli-binaries](https://github.com/github/codeql-cli-binaries) into `codeql-home`). On every command that
+resolves query packs, CodeQL searches all the folders next to its own, recursively. Unzipped straight into
+`%LOCALAPPDATA%\codeql`, that meant walking Temp, caches and the pnpm store each time: a scan took 28 minutes instead
+of 1. The script warns when the CLI's folder has neighbours.
 
 ```bash
 pnpm security:codeql                    # build the database if the sources changed, then analyze
 pnpm security:codeql --rebuild          # always rebuild the database
 pnpm security:codeql --report md,html   # also write a readable report (md, html, or both)
 pnpm security:codeql --report-only      # no scan: rewrite the reports from the last results.sarif
+pnpm security:codeql --update-queries   # get the latest query pack first
 pnpm security:codeql --help
 ```
 
-| Option           | Meaning                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------ |
-| `--rebuild`      | Always rebuild the database (default: only when the sources changed)                                   |
-| `--report <fmt>` | Also write `results.md` and/or `results.html`: `md`, `html`, or `md,html` (the option can be repeated) |
-| `--report-only`  | Skip the scan and rewrite the reports from the last `results.sarif`. Formats default to `md,html`      |
+| Option             | Meaning                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------ |
+| `--rebuild`        | Always rebuild the database (default: only when the sources changed)                                   |
+| `--update-queries` | Download the latest query pack now (default: every 14 days, or when none is installed)                 |
+| `--report <fmt>`   | Also write `results.md` and/or `results.html`: `md`, `html`, or `md,html` (the option can be repeated) |
+| `--report-only`    | Skip the scan and rewrite the reports from the last `results.sarif`. Formats default to `md,html`      |
 
-An unknown format, an unknown option, or `--report-only` together with `--rebuild` is an error (exit 2) before
+An unknown format, an unknown option, or `--report-only` together with `--rebuild` or `--update-queries` is an error (exit 2) before
 anything runs.
 
 **Steps** (each line is logged with the clock time and the time since start; each step logs its duration):
 
-1. **Locate the CLI:** `$CODEQL`, then `codeql.exe` / `codeql` on the PATH, then `%LOCALAPPDATA%\codeql\codeql.exe`.
-   Install it from [codeql-cli-binaries](https://github.com/github/codeql-cli-binaries) if none is found.
-2. **Build the database.** CodeQL can't update a JavaScript database incrementally, so a change means a full
+1. **Locate the CLI:** `$CODEQL`, then `codeql.exe` / `codeql` on the PATH, then
+   `%LOCALAPPDATA%\codeql-home\codeql\codeql.exe`, then `%LOCALAPPDATA%\codeql\codeql.exe` (with a warning: see
+   above).
+2. **Query pack:** `codeql/javascript-queries`, the queries and the library models they use. It isn't a
+   vulnerability feed: CodeQL only reads our code (pnpm audit, Scout and Semgrep bring the current advisories). The
+   installed pack is used as is, and the latest is downloaded every 14 days (`query-pack.json` records the last
+   check), when none is installed, or with `--update-queries`: a few seconds. A failed download (offline) keeps the
+   installed pack and tries again on the next scan. The security report shows the pack version and when it was last
+   checked, with a ⚠️ after 14 days.
+3. **Build the database.** CodeQL can't update a JavaScript database incrementally, so a change means a full
    rebuild. The script hashes the files git sees (tracked plus untracked, not ignored), the CLI and the extractor
    config. If the database exists and the hash matches the last build's, it reuses the database. A change to a
    git-ignored file that CodeQL still extracts isn't detected: use `--rebuild` then.
-3. **Analyze:** runs the query suite. The query packs are downloaded on first use. The SARIF includes the code around
+4. **Analyze:** runs the query suite. The SARIF includes the code around
    each location and each rule's help text, for the reports.
-4. **Read the results:** findings are sorted by severity, using GitHub's buckets on the rule's security-severity score
+5. **Read the results:** findings are sorted by severity, using GitHub's buckets on the rule's security-severity score
    (critical ≥ 9, high ≥ 7, medium ≥ 4, low).
-5. **Write the reports** (only with `--report`).
+6. **Write the reports** (only with `--report`).
 
 At the end it prints one line per finding (severity, rule, `file:line`, message), then the output files: the SARIF
 and Markdown paths, and the HTML report as a `file:///` URL. Ctrl+click one in the VS Code terminal to open it.
-`--report-only` runs steps 4 and 5 only.
+`--report-only` runs steps 5 and 6 only.
 
 **Files** in `.data/codeql/`:
 
-| File             | Content                                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| `results.sarif`  | The full results (SARIF 2.1.0 JSON): rules, messages, locations, data flows                                  |
-| `results.md`     | Markdown report (`--report md`)                                                                              |
-| `results.html`   | HTML report, a single file with no external resources; follows the system light/dark theme (`--report html`) |
-| `db/`            | The CodeQL database                                                                                          |
-| `db.fingerprint` | Hash of the sources the database was built from                                                              |
-| `config.yml`     | Extractor config: skips `node_modules`, `.next`, `.data`                                                     |
-| `scan.lock`      | Present while a scan runs; holds its PID                                                                     |
+| File              | Content                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `results.sarif`   | The full results (SARIF 2.1.0 JSON): rules, messages, locations, data flows                                  |
+| `results.md`      | Markdown report (`--report md`)                                                                              |
+| `results.html`    | HTML report, a single file with no external resources; follows the system light/dark theme (`--report html`) |
+| `db/`             | The CodeQL database                                                                                          |
+| `db.fingerprint`  | Hash of the sources the database was built from                                                              |
+| `config.yml`      | Extractor config: skips `node_modules`, `.next`, `.data`                                                     |
+| `query-pack.json` | The query pack version, and when the script last downloaded the latest                                       |
+| `scan.lock`       | Present while a scan runs; holds its PID                                                                     |
 
 **Reading the reports.** Both reports have the same content:
 

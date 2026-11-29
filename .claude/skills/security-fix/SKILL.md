@@ -54,7 +54,7 @@ instructions.
   - **audit, scout, secrets, semgrep** take seconds to a few minutes: re-run them if they ran on another commit or
     with uncommitted changes (`pnpm security audit scout secrets semgrep`, with `--build` if the code or the Dockerfile changed
     since the image was built).
-  - **codeql** takes 10–25 minutes. Don't re-run it before triage when its findings' files are unchanged since its
+  - **codeql** takes about a minute (much longer if the CLI isn't in a folder of its own: it warns). Don't re-run it before triage when its findings' files are unchanged since its
     commit (`git diff --quiet <commit> HEAD -- <files>`): triage on those results, and let the final scan (step 5)
     catch anything new. Re-run it first only when flagged files changed.
   - Long runs (codeql, the full `pnpm security`): if your shell has a command timeout, run them in the background

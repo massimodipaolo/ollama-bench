@@ -2,7 +2,7 @@
   // Run & Debug configurations, in four groups of the launch list (presentation.group, sorted by name):
   //   1-run       the app: dev server, production server, Docker image
   //   2-bench     benchmark runs, and the AI SDK update that precedes a re-benchmark
-  //   3-security  the security checks, all feeding one report: before a push (all but CodeQL), all, and each one
+  //   3-security  the security checks, all feeding one report: all of them (before a push), and each one
   //   4-test      the Vitest suite: once, watch, coverage, debugging the open test file, verify
   // (security and test are documented in scripts/README.md)
   // Tasks they depend on live in .vscode/tasks.json.
@@ -112,17 +112,8 @@
     // check's last result, and rewrites the one report of open findings (.data/security/report.md, findings.json for
     // the security-fix skill). The report shows when and on which commit each check last ran.
     {
-      // Every check but CodeQL, after rebuilding the image (scout and the image secret scan read it): before a push or
-      // a pull request. About 7 minutes. CodeQL keeps its last result in the report: run `security:codeql` weekly.
-      "name": "security:pre-push",
-      "type": "node-terminal",
-      "request": "launch",
-      "command": "pnpm security --build audit scout secrets semgrep",
-      "cwd": "${workspaceFolder}",
-      "presentation": { "group": "3-security", "order": 0 }
-    },
-    {
-      // All five checks, after rebuilding the image. CodeQL makes it long (20-30 minutes).
+      // All five checks, after rebuilding the image (scout and the image secret scan read it): before a push or a pull
+      // request. About 8 minutes, most of it Semgrep.
       "name": "security:all",
       "type": "node-terminal",
       "request": "launch",
@@ -144,7 +135,7 @@
     {
       // Docker Scout on the image `docker:run` builds: CVEs in Alpine packages, Node and the npm packages in the image,
       // then base image recommendations. Scans the image as it is: rebuild it first (`docker:build` task) after code or
-      // Dockerfile changes, or use `security:pre-push`, which does.
+      // Dockerfile changes, or use `security:all`, which does.
       "name": "security:scout",
       "type": "node-terminal",
       "request": "launch",
@@ -178,7 +169,8 @@
     {
       // CodeQL security-extended queries on the sources (scripts/codeql.mts): reuses the database when the sources
       // haven't changed, and also writes results.md / results.html in .data/codeql/ with each finding's data flow.
-      // 20-30 minutes: weekly. `pnpm security:codeql --report-only` rewrites its reports from the last scan.
+      // About a minute with the CLI in a folder of its own (scripts/README.md). `pnpm security:codeql --report-only`
+      // rewrites its reports from the last scan.
       "name": "security:codeql",
       "type": "node-terminal",
       "request": "launch",
