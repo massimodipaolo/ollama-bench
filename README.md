@@ -6,9 +6,12 @@ the design and roadmap.
 
 ## Setup
 
-Node **24**, the major named in `.nvmrc` (`nvm install && nvm use`) and in the Dockerfile's `NODE_VERSION`. Both name
-the major only, so every install or image build picks up the latest 24.x security fixes; a test checks that the two
+Node **26**, the major named in `.nvmrc` (`nvm install && nvm use`) and in the Dockerfile's `NODE_VERSION`. Both name
+the major only, so every install or image build picks up the latest 26.x security fixes; a test checks that the two
 agree.
+
+pnpm, at the version in `package.json` (`packageManager`). Node 25+ no longer bundles corepack, so install pnpm with
+npm: `npm i -g pnpm`. Any recent pnpm will do, since it switches itself to the version in `packageManager`.
 
 ```bash
 pnpm install
@@ -66,7 +69,7 @@ automatically when the DB opens.
 
 ## Docker
 
-The [Dockerfile](Dockerfile) builds the production app on `node:24-alpine`, for running it in a container on this
+The [Dockerfile](Dockerfile) builds the production app on `node:<major>-alpine` (the major in `.nvmrc`), for running it in a container on this
 machine. In VS Code, **`docker:run`** (Run and Debug) builds the image (`docker:build` task) and starts it on
 http://localhost:3300. On the command line:
 
@@ -106,8 +109,8 @@ docker run --rm --name ollama-bench-local --hostname ollama-bench-local -p 127.0
     trace its imports. The build bundles it with esbuild into one self-contained file.
   - **SDK versions:** Turbopack compiles `ai` and the providers into the server code, so their `package.json` files
     aren't there. The versions each session records come from the build (`next.config.ts` `env`).
-  - **Removed:** npm, corepack, yarn, the C headers and the APK index cache. The server doesn't use them, and they
-    only added CVEs or secret-scan false positives.
+  - **Removed:** npm, the C headers and the APK index cache. The server doesn't use them, and they only added CVEs or
+    secret-scan false positives. (Corepack and yarn too, should a base image bring them back: Node 25+ dropped them.)
 
   Locally, `pnpm start` (`next start`) still works with this config, and prints a warning that standalone output
   should use `node .next/standalone/server.js`. `pnpm build` deletes the `.env` copies Next puts in the standalone

@@ -19,32 +19,35 @@
 # files). One exception: the MCP test spawns scripts/mcp/benchmark-server.mjs as its own Node process, whose imports
 # Next doesn't trace, so the builder bundles it with its dependencies into a single file.
 
-# Node major only, never a patch version: each build with --pull gets the latest 24.x and its security fixes. Keep it
+# Node major only, never a patch version: each build with --pull gets the latest 26.x and its security fixes. Keep it
 # equal to .nvmrc (the version for running the app on the host): test/node-version.test.ts fails if they differ.
-ARG NODE_VERSION=24
+ARG NODE_VERSION=26
 
-# ---------- base: Node + pnpm at the version pinned in package.json ("packageManager")
+# ---------- base: Node
 FROM node:${NODE_VERSION}-alpine AS base
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1 \
-    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable
+ENV NEXT_TELEMETRY_DISABLED=1
 
-# ---------- deps: every dependency, for the build
+# ---------- deps: pnpm, then every dependency, for the build
 FROM base AS deps
 # compilers for better-sqlite3, when no prebuilt binary matches musl + this Node version (build stages only)
 RUN apk add --no-cache python3 make g++
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+# pnpm at exactly the version in package.json "packageManager" ("pnpm@x.y.z" is already an npm spec; a "+sha512..."
+# suffix, if ever added, is dropped). Node 25+ no longer bundles corepack; npm reading the field needs no extra tool.
+RUN npm install -g "$(node -p "require('./package.json').packageManager.split('+')[0]")" \
+ && pnpm install --frozen-lockfile
 
 # ---------- builder: next build → .next/standalone
 FROM deps AS builder
+# the global ARG (top), redeclared to reach this stage's RUN: esbuild targets the Node the image runs
+ARG NODE_VERSION
 COPY . .
 # no settings here (see the top); should a .env ever reach the context, its standalone copy must not reach the image
 RUN pnpm build \
  && rm -f .next/standalone/.env*
 # the MCP test's server, self-contained (see above); createRequire: its CommonJS dependencies inside an ES module
-RUN pnpm exec esbuild scripts/mcp/benchmark-server.mjs --bundle --platform=node --format=esm --target=node24 \
+RUN pnpm exec esbuild scripts/mcp/benchmark-server.mjs --bundle --platform=node --format=esm --target=node${NODE_VERSION} \
       --log-level=warning \
       "--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" \
       --outfile=.next/standalone/scripts/mcp/benchmark-server.mjs \
@@ -59,8 +62,9 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0
 
 # Alpine security fixes released after the base image was built (e.g. openssl), and nothing the server doesn't use:
-# it starts with `node` directly, so the npm, corepack and yarn bundled with the base image only add CVEs; the C
-# headers are for compiling native addons, and the base image's APK index cache only feeds secret-scan false positives
+# it starts with `node` directly, so the npm bundled with the base image only adds CVEs (corepack and yarn: bundled up
+# to Node 24, still removed should an image bring them back); the C headers are for compiling native addons, and the
+# base image's APK index cache only feeds secret-scan false positives
 RUN apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \

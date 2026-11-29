@@ -531,11 +531,11 @@ docker scout recommendations ollama-bench:local               # newer or smaller
 
 - **Reading a finding:** `--locations` shows where a package sits in the image:
   - `/app/node_modules/...`: an app dependency. Fix it as for `pnpm audit`.
-  - `/usr/local/lib/node_modules/...`: tools bundled with the base image. The Dockerfile removes npm, corepack and
-    yarn for this reason.
+  - `/usr/local/lib/node_modules/...`: tools bundled with the base image (npm, since Node 25).
+    The Dockerfile removes them for this reason.
   - `pkg:apk/...`: an Alpine package. Fixed by a rebuild once Alpine publishes the patched package.
 - **Rebuild with `--pull`** (the `docker:build` task does): the final stage runs `apk upgrade`, but Docker caches
-  that step until the base image changes. `--pull` fetches the current `node:24-alpine`, so a new base image or an
+  that step until the base image changes. `--pull` fetches the current `node:<major>-alpine`, so a new base image or an
   Alpine fix reaches the image. A CVE whose fix Alpine hasn't published yet stays listed even with `--only-fixed`
   until then.
 - **Exit code:** `0` even with findings. Add `--exit-code` to get `2` when there are any.

@@ -70,7 +70,7 @@
     {
       // Production image built locally (preLaunchTask of `docker:run`), without any settings: .env.docker is given
       // only at run time (see Dockerfile). No URL is baked in: `docker:run` sets SERVER_URL (port 3300).
-      // --pull: always the current node:24-alpine, so security fixes in the base image reach the image (and Scout).
+      // --pull: always the current node:<major>-alpine (.nvmrc), so security fixes in the base image reach the image (and Scout).
       "label": "docker:build",
       "type": "process",
       "command": "docker",

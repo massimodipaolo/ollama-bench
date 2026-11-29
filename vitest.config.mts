@@ -34,7 +34,7 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.d.ts'],
       // a ratchet: the run fails if coverage drops below these, and autoUpdate raises them when it grows
-      thresholds: { statements: 74.14, branches: 60.74, functions: 66.25, lines: 75.84, autoUpdate: true },
+      thresholds: { statements: 74.71, branches: 60.98, functions: 66.69, lines: 76.47, autoUpdate: true },
     },
   },
 });
