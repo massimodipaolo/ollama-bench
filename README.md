@@ -56,7 +56,9 @@ automatically when the DB opens.
   act on findings: [scripts/README.md](scripts/README.md#security-checks).
   - `pnpm security` (`security:all`): the five checks below in one run, and one report of every open finding, most
     urgent first, with its fix (`.data/security/report.md`, plus `findings.json`). Accepted findings go in
-    `security-suppressions.json`, each with its reason.
+    `security-suppressions.json`, each with its reason. Every security entry in Run and Debug goes through it, so each
+    one updates the report and keeps the other checks' last results: `security:pre-push` runs all but CodeQL (before
+    a push or a pull request), `security:codeql` alone takes 20–30 minutes (weekly).
   - `pnpm security:codeql` (`security:codeql`): CodeQL's security-extended queries on the sources. It takes 15–20
     minutes, too long for a hook. `--report md,html` writes a readable report.
   - `pnpm audit --prod` (`security:audit`): known vulnerabilities in the production dependencies of
@@ -389,7 +391,8 @@ everything already done.
     running in its terminal), then runs `pnpm bench --subset quick --lang en --judges openai --skip-existing`.
   - `bench:terminal-bench` uses the same server and runs the quick Terminal-Bench tasks.
   - `ai-sdk:update` updates the packages, then runs the smoke test.
-- **security:** `security:all`, `security:audit`, `security:scout`, `security:secrets` and `security:codeql` (see
+- **security:** `security:pre-push`, `security:all`, `security:audit`, `security:scout`, `security:secrets`,
+  `security:semgrep` and `security:codeql`, each updating the one security report (see
   [scripts/README.md](scripts/README.md#security-checks)).
 - **test:** `test`, `test:watch`, `test:coverage`, `test:debug-file` (the test file open in the editor, under the
   debugger) and `verify` (see [scripts/README.md](scripts/README.md#pnpm-test)).

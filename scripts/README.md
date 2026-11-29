@@ -411,7 +411,17 @@ example, a CodeQL alert on a dev-only script, or a CVE in an image package the a
 **Exit code:** 0 no open findings · 1 open findings · 2 a check that was asked for failed (or `--build` failed), or a
 usage error.
 
-**VS Code:** `security:all` runs `pnpm security --build`.
+**VS Code:** every security entry runs `pnpm security`, so each one updates the report:
+
+| Entry               | Runs                                                    | When                          |
+| ------------------- | ------------------------------------------------------- | ----------------------------- |
+| `security:pre-push` | `pnpm security --build audit scout secrets semgrep`     | before a push or pull request |
+| `security:all`      | `pnpm security --build`                                 | when CodeQL is due too        |
+| `security:<check>`  | `pnpm security <check>` (scout: then `recommendations`) | after fixing what it found    |
+| `security:codeql`   | `pnpm security codeql`                                  | weekly (20–30 minutes)        |
+
+`security:scout` and `security:secrets` scan the image as it is: `security:pre-push` and `security:all` rebuild it
+first.
 
 ## `pnpm security:codeql`
 
@@ -492,7 +502,8 @@ error, CLI not found, no SARIF for `--report-only`, or another scan holds the lo
 **`Another CodeQL scan is running`:** check whether the PID in `scan.lock` is still alive (`tasklist /FI "PID eq
 <pid>"` on Windows). If it isn't, a scan crashed: delete the file and retry.
 
-**VS Code:** `security:codeql` runs `pnpm security:codeql --report md,html`.
+**VS Code:** `security:codeql` runs `pnpm security codeql`, which runs this script with `--report md,html` and
+updates the security report.
 
 ## `pnpm audit --prod`
 
@@ -517,7 +528,8 @@ pnpm audit --prod --ignore GHSA-xxxx-xxxx-xxxx   # accept one advisory (repeatab
   - **Nested one:** upgrading the direct dependency that pulls it in is the clean fix. `--fix` adds an override to
     `pnpm-workspace.yaml` instead, which forces that version across the whole tree. Check that the package still
     works, and remove the override once the direct dependency ships the fix.
-- **VS Code:** `security:audit`.
+- **VS Code:** `security:audit` runs `pnpm security audit` (production and dev dependencies, told apart in the
+  report).
 
 ## `docker scout`
 
@@ -547,8 +559,8 @@ docker scout recommendations ollama-bench:local               # newer or smaller
   Alpine fix reaches the image. A CVE whose fix Alpine hasn't published yet stays listed even with `--only-fixed`
   until then.
 - **Exit code:** `0` even with findings. Add `--exit-code` to get `2` when there are any.
-- **VS Code:** `security:scout` runs `cves --only-fixed`, then `recommendations`, on the image `docker:build` makes
-  (`<folder>:local`, i.e. `ollama-bench:local`).
+- **VS Code:** `security:scout` runs `pnpm security scout` (every CVE, into the security report), then
+  `recommendations`, on the image `docker:build` makes (`<folder>:local`, i.e. `ollama-bench:local`).
 
 ## `pnpm security:secrets`
 
@@ -614,7 +626,8 @@ no default rule recognises, such as an `OLLAMA_API_KEY` for a proxy.
   missing when `image` was named.
 - **The image scan** exports the filesystem of a container created from the image (never started) to
   `.data/gitleaks/image.tar`, about 1 GB, scans it and deletes it. The image is scanned as built, so rebuild it first.
-- **VS Code:** `security:secrets` runs all three scans, on the image `docker:build` makes (`ollama-bench:local`).
+- **VS Code:** `security:secrets` runs `pnpm security secrets`: all three scans, on the image `docker:build` makes
+  (`ollama-bench:local`), into the security report.
 
 ## `pnpm security:semgrep`
 
@@ -639,7 +652,7 @@ pnpm security:semgrep --help
 - **False positives:** suppress the ID in `security-suppressions.json` with a reason. Not with a `nosemgrep`
   comment: that hides the finding without saying why.
 - **Exit codes:** `0` clean · `1` findings · `2` usage error or Docker not running · `3` Semgrep failed.
-- **VS Code:** `security:semgrep`.
+- **VS Code:** `security:semgrep` runs `pnpm security semgrep`, into the security report.
 
 ## Reference data builders
 
