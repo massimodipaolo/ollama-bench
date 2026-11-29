@@ -470,8 +470,9 @@ const code = (s: string) => `\`${s.replace(/`/g, "'")}\``;
 
 function fmtMs(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
-  const s = ms / 1000;
-  return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
+  if (ms < 59_950) return `${(ms / 1000).toFixed(1)}s`;
+  const s = Math.round(ms / 1000); // round once: 119.6 s is 2m 0s, not 1m 60s
+  return `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
 export interface ReportContext {
@@ -481,6 +482,8 @@ export interface ReportContext {
   branch?: string;
   /** path from the report's folder to the repository root, for file links */
   rootFromReport: string;
+  /** checks running right now, with when each started (ms) */
+  running?: Partial<Record<Check, number>>;
 }
 
 /** A link to the file and line when it exists in the working tree, else the location as code. */
@@ -500,6 +503,11 @@ export function renderReport(results: Partial<Record<Check, CheckResult>>, s: Su
   const date = (t: number) => new Date(t).toLocaleString('en-GB');
   const md: string[] = ['# Security report', ''];
   md.push(`- **Generated:** ${date(ctx.generatedAt)}`);
+  const running = CHECKS.filter((c) => ctx.running?.[c] !== undefined);
+  if (running.length)
+    md.push(
+      `- **⏳ Running:** ${running.map((c) => CHECK_LABEL[c]).join(', ')}. This report is rewritten as each one finishes; until then their rows show the previous result.`,
+    );
   if (ctx.commit)
     md.push(`- **Working tree:** ${ctx.branch ? `${code(ctx.branch)} at ` : ''}${ctx.commit}${ctx.dirty ? ' + uncommitted changes' : ''}`);
   md.push(
@@ -515,7 +523,7 @@ export function renderReport(results: Partial<Record<Check, CheckResult>>, s: Su
     const open = s.open.filter((f) => f.check === c).length;
     const stale = r?.commit && ctx.commit && (r.commit !== ctx.commit || r.dirty !== ctx.dirty) ? ' ⚠️' : '';
     md.push(
-      `| ${CHECK_LABEL[c]} | ${r ? mdEscape(r.target) : '—'} | ${checkStatus(r, open)} | ${r ? date(r.ranAt) : '—'} | ${r?.commit ? `${r.commit}${r.dirty ? '+' : ''}${stale}` : '—'} | ${r ? fmtMs(r.ms) : '—'} | ${r?.report ? `[${mdEscape(r.report.split('/').pop()!)}](${encodeURI(`${ctx.rootFromReport}/${r.report}`)})` : '—'} |`,
+      `| ${CHECK_LABEL[c]} | ${r ? mdEscape(r.target) : '—'} | ${checkStatus(r, open)} | ${r ? date(r.ranAt) : '—'}${ctx.running?.[c] !== undefined ? `<br>⏳ running since ${new Date(ctx.running[c]).toLocaleTimeString('en-GB', { hour12: false })}` : ''} | ${r?.commit ? `${r.commit}${r.dirty ? '+' : ''}${stale}` : '—'} | ${r ? fmtMs(r.ms) : '—'} | ${r?.report ? `[${mdEscape(r.report.split('/').pop()!)}](${encodeURI(`${ctx.rootFromReport}/${r.report}`)})` : '—'} |`,
     );
   }
   md.push('', 'A ⚠️ next to the commit: that check ran on another state of the code than the current one. Re-run it before relying on it.');

@@ -113,7 +113,7 @@
     // the security-fix skill). The report shows when and on which commit each check last ran.
     {
       // All five checks, after rebuilding the image (scout and the image secret scan read it): before a push or a pull
-      // request. About 8 minutes, most of it Semgrep.
+      // request. The checks run in parallel, each one's output in .data/security/logs/: about 6 minutes, Semgrep's.
       "name": "security:all",
       "type": "node-terminal",
       "request": "launch",

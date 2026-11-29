@@ -425,6 +425,28 @@ describe('priority and report', () => {
     expect(md).toContain('— not run yet'); // scout, secrets
   });
 
+  it('a running check: noted at the top, and "running since" under its last run (or under nothing yet)', () => {
+    const results: Partial<Record<'codeql', CheckResult>> = {
+      codeql: { check: 'codeql', status: 'clean', target: 'sources', ranAt: 0, commit: 'aaa', ms: 1000, findings: [] },
+    };
+    const since = new Date(2026, 10, 29, 13, 5, 0).getTime();
+    const md = renderReport(
+      results,
+      { open: [], suppressed: [], unused: [], expired: [], invalid: [] },
+      { generatedAt: 0, commit: 'aaa', dirty: false, rootFromReport: '../..', running: { codeql: since, semgrep: since } },
+    );
+    expect(md).toContain('**⏳ Running:** Semgrep, CodeQL.');
+    expect(md).toMatch(/\| CodeQL \|.*<br>⏳ running since 13:05:00 \|/);
+    expect(md).toMatch(/\| Semgrep \| — \| — not run yet \| —<br>⏳ running since 13:05:00 \|/);
+    expect(
+      renderReport(
+        results,
+        { open: [], suppressed: [], unused: [], expired: [], invalid: [] },
+        { generatedAt: 0, rootFromReport: '../..' },
+      ),
+    ).not.toContain('⏳');
+  });
+
   it('a gitleaks finding never carries more than the rule, place and fingerprint', () => {
     const json = JSON.stringify(fromGitleaks(gitleaks));
     for (const k of ['Secret', 'Match', 'secret"', 'match"']) expect(json).not.toContain(k);

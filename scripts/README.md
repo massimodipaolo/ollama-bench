@@ -346,7 +346,7 @@ All five checks in one run, and **one report** of what they found: `.data/securi
 `.data/security/findings.json` for scripts and the `security-fix` skill.
 
 ```bash
-pnpm security                  # audit, scout, secrets, semgrep, codeql (fastest first)
+pnpm security                  # audit, scout, secrets, semgrep, codeql, in parallel
 pnpm security --build          # rebuild the Docker image first: scout and the image secret scan read it
 pnpm security audit scout      # some checks only (seconds); the others keep their last result in the report
 pnpm security --report-only    # run nothing: rebuild the report (after editing security-suppressions.json)
@@ -355,7 +355,18 @@ pnpm security --help
 
 - **Each check runs through its own tool or script**, unchanged: `pnpm audit --json` (with and without `--prod`, to
   tell production from dev dependencies), `docker scout cves --format sarif`, `scripts/gitleaks.mts`,
-  `scripts/semgrep.mts`, `scripts/codeql.mts --report md,html`. Their own reports stay where they were and are linked from the report.
+  `scripts/semgrep.mts`, `scripts/codeql.mts --report md,html`. Their own reports stay where they were and are linked
+  from the report.
+- **In parallel.** All the checks start together, except that with `--build` Scout and gitleaks wait for the image
+  (they read it). A full run takes as long as the slowest check, Semgrep: about 6 minutes, image build included. The
+  terminal shows a line when each check starts and ends, and every minute which ones are still running.
+- **Logs:** each check's output goes to `.data/security/logs/<check>.log` (and the build's to `build.log`),
+  overwritten by its next run. When a check fails, the end of its log is printed.
+- **A running check shows in the report:** `report.md` is rewritten when each check starts and ends. The Ran column
+  shows "⏳ running since …" under the previous run, and a line at the top lists what's running. While a check runs,
+  `checks/<check>.running.json` holds the process ID and start time: a marker whose process is gone (a crash, Ctrl+C)
+  is ignored and removed. A check already running in another `pnpm security` is skipped (exit 2) rather than run
+  twice on the same files.
 - **Every check keeps its last result** in `.data/security/checks/<check>.json`. After a fix, re-run only the check
   that found it: the report still shows the others, with the date and commit they ran on. A ⚠️ marks a check that ran
   on another state of the code.
@@ -408,8 +419,8 @@ example, a CodeQL alert on a dev-only script, or a CVE in an image package the a
 - **gitleaks:** a false positive can still go in `.gitleaksignore`, as before, which keeps it out of the gitleaks
   report too.
 
-**Exit code:** 0 no open findings · 1 open findings · 2 a check that was asked for failed (or `--build` failed), or a
-usage error.
+**Exit code:** 0 no open findings · 1 open findings · 2 a check that was asked for failed or was already running,
+`--build` failed, or a usage error.
 
 **VS Code:** every security entry runs `pnpm security`, so each one updates the report:
 

@@ -12,22 +12,46 @@
  *   semgrep  Semgrep registry rulesets on the sources, in Docker (scripts/semgrep.mts)
  *   codeql   CodeQL security-extended queries on the sources (scripts/codeql.mts; reuses the database when unchanged)
  *
+ * The checks run in parallel (with --build, scout and secrets wait for the image), each one's output in its own log.
+ *
  * Output in .data/security/:
- *   report.md        every check's status and every open finding, most urgent first, with its fix
+ *   report.md        every check's status and every open finding, most urgent first, with its fix; rewritten when
+ *                    each check starts and ends, so a running check shows as such
  *   findings.json    the same, for scripts and the security-fix skill
  *   checks/<check>.json   each check's last result: a run of some checks keeps the others' results
+ *   checks/<check>.running.json   while a check runs: this run's process ID and the start time
+ *   logs/<check>.log  each check's output, from its last run (and logs/build.log for --build)
  *
  * Every finding has a stable ID (`codeql-1a2b3c4d`). An accepted finding goes in security-suppressions.json with its
  * ID and a reason (and optionally an expiry date): it moves to the report's Suppressed section. A secret that must be
  * rotated can't be suppressed.
  *
- * Exit code: 0 no open findings · 1 open findings · 2 a check that was asked for failed, or a usage error.
+ * Exit code: 0 no open findings · 1 open findings · 2 a check that was asked for failed or was already running in
+ * another process, the build failed, or a usage error.
  */
-import { spawnSync } from 'node:child_process';
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  spawn,
+  spawnSync,
+  type ChildProcessByStdio,
+  type SpawnOptionsWithStdioTuple,
+  type StdioNull,
+  type StdioPipe,
+} from 'node:child_process';
+import {
+  closeSync,
+  createWriteStream,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  type WriteStream,
+} from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
+import type { Readable } from 'node:stream';
 import { parseArgs } from 'node:util';
-import { createSteps, fmt } from './cli-steps.mjs';
+import { fmt } from './cli-steps.mjs';
 import { loadFindings } from './codeql-report.mjs';
 import {
   applySuppressions,
@@ -46,6 +70,7 @@ import {
   type ScoutSarif,
   type SemgrepResults,
   type Suppression,
+  type SuppressionCheck,
 } from './security-findings.mjs';
 
 const USAGE = `Usage: pnpm security [audit] [scout] [secrets] [semgrep] [codeql] [--build] [--image <name>] [--report-only]
@@ -92,36 +117,81 @@ const selected: Check[] = reportOnly ? [] : explicit ? CHECKS.filter((c) => posi
 const root = resolve(import.meta.dirname, '..');
 const out = join(root, '.data', 'security');
 const checksDir = join(out, 'checks');
+const logsDir = join(out, 'logs');
 const imageName = opts.image ?? `${basename(root).toLowerCase()}:local`;
 const suppressionsFile = join(root, 'security-suppressions.json');
 const rel = (p: string) => relative(root, p).replace(/\\/g, '/');
 
 const needsImage = selected.includes('scout') || selected.includes('secrets');
-const { log, step, elapsed } = createSteps(selected.length + (opts.build && needsImage ? 1 : 0) + 1);
-
-// ---------- processes
-
-function run(cmd: string, args: string[], o: { inherit?: boolean } = {}) {
-  const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: o.inherit ? 'inherit' : 'pipe', maxBuffer: 256 * 1024 * 1024 });
-  return { status: r.status, out: r.stdout?.trim() ?? '', err: (r.stderr || r.error?.message || '').trim() };
+const t0 = performance.now();
+const elapsed = () => performance.now() - t0;
+function log(msg: string) {
+  const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
+  console.log(`[${time} +${fmt(elapsed())}] ${msg}`);
 }
-/** One of this folder's TypeScript scripts, in its own process (they call process.exit), output shown live. */
-const script = (name: string, args: string[]) =>
-  run(process.execPath, ['--import', 'tsx', join(import.meta.dirname, name), ...args], { inherit: true });
+
+// ---------- processes: asynchronous, so the checks run side by side; each one's output goes to its own log
+
+interface Ran {
+  status: number | null;
+  out: string;
+  err: string;
+}
+
+interface Output {
+  logFile?: WriteStream;
+  keepOut?: boolean;
+}
+const spawnOptions: SpawnOptionsWithStdioTuple<StdioNull, StdioPipe, StdioPipe> = {
+  cwd: root,
+  stdio: ['ignore', 'pipe', 'pipe'],
+  windowsHide: true,
+};
+
+/**
+ * A started process's outcome. Both streams go to `logFile` when given; stdout is also kept (pnpm audit answers in
+ * JSON) unless `keepOut` is false, for the chatty scanner scripts.
+ */
+function collect(child: ChildProcessByStdio<null, Readable, Readable>, o: Output): Promise<Ran> {
+  return new Promise((done) => {
+    const outChunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    child.stdout.on('data', (d: Buffer) => {
+      if (o.keepOut !== false) outChunks.push(d);
+      o.logFile?.write(d);
+    });
+    child.stderr.on('data', (d: Buffer) => {
+      errChunks.push(d);
+      o.logFile?.write(d);
+    });
+    const text = (chunks: Buffer[]) => Buffer.concat(chunks).toString('utf8').trim();
+    child.on('error', (e) => done({ status: null, out: '', err: e.message }));
+    child.on('close', (status) => done({ status, out: text(outChunks), err: text(errChunks) }));
+  });
+}
+/** A command, never through a shell. */
+const run = (cmd: string, args: string[], o: Output = {}) => collect(spawn(cmd, args, spawnOptions), o);
+/** One of this folder's scanner scripts, in its own process (they call process.exit), output to the check's log. */
+const script = (name: string, args: string[], logFile: WriteStream) =>
+  run(process.execPath, ['--import', 'tsx', join(import.meta.dirname, name), ...args], { logFile, keepOut: false });
 /**
  * pnpm itself: the copy running this script when started by pnpm, else the one on PATH. On Windows that one is a
  * .cmd, which only cmd.exe can start: the only command run through a shell, with fixed arguments, so it has its own
- * spawn and `run` never goes through a shell.
+ * spawn call and `run` never goes through a shell.
  */
-function pnpm(args: string[]) {
+function pnpm(args: string[], logFile?: WriteStream) {
   const execPath = process.env.npm_execpath;
-  if (execPath && /\.[cm]?js$/.test(execPath)) return run(process.execPath, [execPath, ...args]);
-  if (process.platform !== 'win32') return run('pnpm', args);
-  const r = spawnSync('cmd.exe', ['/d', '/s', '/c', 'pnpm', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (execPath && /\.[cm]?js$/.test(execPath)) return run(process.execPath, [execPath, ...args], { logFile });
+  if (process.platform !== 'win32') return run('pnpm', args, { logFile });
+  return collect(spawn('cmd.exe', ['/d', '/s', '/c', 'pnpm', ...args], spawnOptions), { logFile });
+}
+/** Quick commands whose answer is needed before going on (git, docker inspect): blocking is fine. */
+function runSync(cmd: string, args: string[]) {
+  const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   return { status: r.status, out: r.stdout?.trim() ?? '', err: (r.stderr || r.error?.message || '').trim() };
 }
 const git = (args: string[]) => {
-  const r = run('git', args);
+  const r = runSync('git', args);
   return r.status === 0 ? r.out : undefined;
 };
 const tail = (s: string, lines = 5) => s.split(/\r?\n/).filter(Boolean).slice(-lines).join(' / ');
@@ -143,9 +213,24 @@ const unavailable = (reason: string, target: string): Outcome => ({
 });
 const withFindings = (o: Omit<Outcome, 'status'>): Outcome => ({ ...o, status: o.findings.length ? 'findings' : 'clean' });
 
+/** The file's text if it was written since `since` (ms). One open file for the age check and the read. */
+function readFresh(path: string, since: number): string | undefined {
+  let fd: number;
+  try {
+    fd = openSync(path, 'r');
+  } catch {
+    return undefined; // missing
+  }
+  try {
+    return fstatSync(fd).mtimeMs >= since - 1000 ? readFileSync(fd, 'utf8') : undefined;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function imageState(): { ok: true; target: string } | { ok: false; reason: string } {
-  if (run('docker', ['version', '--format', '{{.Server.Version}}']).status !== 0) return { ok: false, reason: 'Docker is not running' };
-  const created = run('docker', ['image', 'inspect', imageName, '--format', '{{.Created}}']);
+  if (runSync('docker', ['version', '--format', '{{.Server.Version}}']).status !== 0) return { ok: false, reason: 'Docker is not running' };
+  const created = runSync('docker', ['image', 'inspect', imageName, '--format', '{{.Created}}']);
   if (created.status !== 0)
     return { ok: false, reason: `no local image "${imageName}": build it first (pnpm security --build, or the docker:build task)` };
   const builtAt = Date.parse(created.out);
@@ -154,33 +239,34 @@ function imageState(): { ok: true; target: string } | { ok: false; reason: strin
   return { ok: true, target: `image \`${imageName}\` built ${new Date(builtAt).toLocaleString('en-GB')}${old}` };
 }
 
-function runAudit(): Outcome {
+type Runner = (logFile: WriteStream) => Promise<Outcome>;
+
+const runAudit: Runner = async (logFile) => {
   const target = 'dependencies in pnpm-lock.yaml';
-  const parse = (args: string[]): AuditReport | string => {
-    const r = pnpm(['audit', '--json', ...args]);
+  const parse = async (args: string[]): Promise<AuditReport | string> => {
+    const r = await pnpm(['audit', '--json', ...args], logFile);
     try {
       return JSON.parse(r.out) as AuditReport; // exits 1 when it finds something: the JSON tells
     } catch {
       return `pnpm audit ${args.join(' ')} gave no report (exit ${r.status}): ${tail(r.err || r.out)}`;
     }
   };
-  const all = parse([]);
+  const [all, prod] = await Promise.all([parse([]), parse(['--prod'])]);
   if (typeof all === 'string') return { status: 'error', reason: all, target, findings: [] };
-  const prod = parse(['--prod']);
   if (typeof prod === 'string') return { status: 'error', reason: prod, target, findings: [] };
   writeFileSync(join(out, 'audit.json'), JSON.stringify(all, null, 2));
   const findings = fromAudit(all, new Set(Object.keys(prod.advisories ?? {})));
-  return withFindings({ target, tool: `pnpm ${pnpm(['--version']).out}`, report: rel(join(out, 'audit.json')), findings });
-}
+  const version = (await pnpm(['--version'])).out;
+  return withFindings({ target, tool: `pnpm ${version}`, report: rel(join(out, 'audit.json')), findings });
+};
 
-function runScout(): Outcome {
+const runScout: Runner = async (logFile) => {
   const target = `image \`${imageName}\``;
   const image = imageState();
   if (!image.ok) return unavailable(image.reason, target);
-  if (run('docker', ['scout', 'version']).status !== 0) return unavailable('the docker scout plugin is not installed', target);
+  if (runSync('docker', ['scout', 'version']).status !== 0) return unavailable('the docker scout plugin is not installed', target);
   const sarifPath = join(out, 'scout.sarif');
-  log(`$ docker scout cves ${imageName} --format sarif --output ${rel(sarifPath)}`);
-  const r = run('docker', ['scout', 'cves', imageName, '--format', 'sarif', '--output', sarifPath]);
+  const r = await run('docker', ['scout', 'cves', imageName, '--format', 'sarif', '--output', sarifPath], { logFile });
   if (r.status !== 0) return { status: 'error', reason: `docker scout failed: ${tail(r.err)}`, target: image.target, findings: [] };
   const sarif = JSON.parse(readFileSync(sarifPath, 'utf8')) as ScoutSarif;
   const driver = sarif.runs[0]?.tool.driver;
@@ -190,24 +276,15 @@ function runScout(): Outcome {
     report: rel(sarifPath),
     findings: fromScout(sarif, imageName),
   });
-}
+};
 
-function runSecrets(): Outcome {
-  const resultsPath = join(root, '.data', 'gitleaks', 'results.json');
+const runSecrets: Runner = async (logFile) => {
   const started = Date.now();
-  const r = script('gitleaks.mts', ['--image', imageName]);
+  const r = await script('gitleaks.mts', ['--image', imageName], logFile);
   if (r.status !== 0 && r.status !== 1)
     return { status: 'error', reason: `scripts/gitleaks.mts exited with ${r.status}`, target: 'secrets', findings: [] };
-  // one open file for the age check and the read: both see the same file, even if it's replaced in between
-  const fd = openSync(resultsPath, 'r');
-  let text: string;
-  try {
-    if (fstatSync(fd).mtimeMs < started - 1000)
-      return { status: 'error', reason: 'gitleaks wrote no results', target: 'secrets', findings: [] };
-    text = readFileSync(fd, 'utf8');
-  } finally {
-    closeSync(fd);
-  }
+  const text = readFresh(join(root, '.data', 'gitleaks', 'results.json'), started);
+  if (text === undefined) return { status: 'error', reason: 'gitleaks wrote no results', target: 'secrets', findings: [] };
   const results = JSON.parse(text) as GitleaksResults;
   const scanned = results.scans.map((s) => (s.skipped ? `${s.scan} (skipped: ${s.skipped})` : s.scan));
   return withFindings({
@@ -216,28 +293,16 @@ function runSecrets(): Outcome {
     report: '.data/gitleaks/report.md',
     findings: fromGitleaks(results),
   });
-}
+};
 
-function runSemgrep(): Outcome {
+const runSemgrep: Runner = async (logFile) => {
   const started = Date.now();
-  const r = script('semgrep.mts', []);
+  const r = await script('semgrep.mts', [], logFile);
   const target = 'the sources, Semgrep registry rulesets';
   if (r.status === 2) return unavailable('Docker is not running', target);
   if (r.status !== 0 && r.status !== 1)
     return { status: 'error', reason: `scripts/semgrep.mts exited with ${r.status}`, target, findings: [] };
-  const resultsPath = join(root, '.data', 'semgrep', 'results.json');
-  // one open file for the age check and the read, as in runSecrets
-  let text: string | undefined;
-  try {
-    const fd = openSync(resultsPath, 'r');
-    try {
-      if (fstatSync(fd).mtimeMs >= started - 1000) text = readFileSync(fd, 'utf8');
-    } finally {
-      closeSync(fd);
-    }
-  } catch {
-    // missing: the script deletes the previous results before scanning
-  }
+  const text = readFresh(join(root, '.data', 'semgrep', 'results.json'), started);
   if (text === undefined) return { status: 'error', reason: 'Semgrep wrote no results', target, findings: [] };
   const results = JSON.parse(text) as SemgrepResults;
   const notes = [
@@ -251,85 +316,99 @@ function runSemgrep(): Outcome {
     report: '.data/semgrep/results.sarif',
     findings: fromSemgrep(results),
   });
+};
+
+/** The query pack scripts/codeql.mts used, and when it last checked for a newer one. */
+function queryPackNote(): string {
+  let state: { version?: string; checkedAt?: number };
+  try {
+    state = JSON.parse(readFileSync(join(root, '.data', 'codeql', 'query-pack.json'), 'utf8')) as typeof state;
+  } catch {
+    return '';
+  }
+  if (!state.version) return '';
+  const days = state.checkedAt ? Math.floor((Date.now() - state.checkedAt) / 86_400_000) : undefined;
+  const checked = state.checkedAt ? `, checked for updates ${new Date(state.checkedAt).toLocaleDateString('en-GB')}` : '';
+  const stale = days === undefined || days > 14 ? ' ⚠️ not checked for over 14 days: the next scan tries again' : '';
+  return `, query pack ${state.version}${checked}${stale}`;
 }
 
-function runCodeql(): Outcome {
+const runCodeql: Runner = async (logFile) => {
   const started = Date.now();
-  const r = script('codeql.mts', ['--report', 'md,html']);
+  const r = await script('codeql.mts', ['--report', 'md,html'], logFile);
   const target = 'the sources, security-extended queries';
   if (r.status !== 0 && r.status !== 1) {
     const reason =
-      r.status === 2 ? 'CodeQL CLI missing, or another scan running (see the output above)' : `scripts/codeql.mts exited with ${r.status}`;
+      r.status === 2 ? 'CodeQL CLI missing, or another scan running (see its log)' : `scripts/codeql.mts exited with ${r.status}`;
     return r.status === 2 ? unavailable(reason, target) : { status: 'error', reason, target, findings: [] };
   }
   const loaded = loadFindings(join(root, '.data', 'codeql', 'results.sarif'), root);
   if (!loaded || loaded.info.scanTime < started - 1000) return { status: 'error', reason: 'CodeQL wrote no results', target, findings: [] };
   return withFindings({
-    target: `${target}${loaded.info.filesExtracted ? `, ${loaded.info.filesExtracted} files` : ''}`,
+    target: `${target}${loaded.info.filesExtracted ? `, ${loaded.info.filesExtracted} files` : ''}${queryPackNote()}`,
     tool: `CodeQL ${loaded.info.codeqlVersion ?? ''}`.trim(),
     report: '.data/codeql/results.md',
     findings: fromCodeql(loaded.findings),
   });
-}
-
-const RUNNERS: Record<Check, () => Outcome> = {
-  audit: runAudit,
-  scout: runScout,
-  secrets: runSecrets,
-  semgrep: runSemgrep,
-  codeql: runCodeql,
-};
-const TITLES: Record<Check, string> = {
-  audit: 'pnpm audit (dependencies)',
-  scout: 'Docker Scout (image CVEs)',
-  secrets: 'gitleaks (history, tree, image)',
-  semgrep: 'Semgrep (sources, registry rulesets)',
-  codeql: 'CodeQL (sources; long when the database must be rebuilt)',
 };
 
-// ---------- main
+const RUNNERS: Record<Check, Runner> = { audit: runAudit, scout: runScout, secrets: runSecrets, semgrep: runSemgrep, codeql: runCodeql };
+/** Scout and the image secret scan read the image: with --build they wait for it, the others start at once. */
+const NEEDS_IMAGE: Check[] = ['scout', 'secrets'];
 
-mkdirSync(checksDir, { recursive: true });
-log(
-  reportOnly
-    ? 'Security report from the last results'
-    : `Security checks: ${selected.join(', ')} · ${branch ?? '?'} at ${commit ?? '?'}${dirty ? ' + uncommitted changes' : ''}`,
-);
+// ---------- running checks: one marker file each, so the report (and another run) can tell
 
-let buildFailed = false;
-if (opts.build && needsImage) {
-  step(`Build image ${imageName}`, () => {
-    const args = ['build', '--pull', '-t', imageName, '.']; // no settings at build time: see the Dockerfile
-    log(`$ docker ${args.join(' ')}`);
-    const r = run('docker', args, { inherit: true });
-    if (r.status !== 0) {
-      log(`✖ docker build failed (exit ${r.status}): scout and the image scan use the previous image, if any`);
-      buildFailed = true;
-    }
-  });
+interface Marker {
+  pid: number;
+  startedAt: number;
+}
+const markerPath = (c: Check) => join(checksDir, `${c}.running.json`);
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0); // signal 0: only checks that the process exists
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }
 
-const ranNow: CheckResult[] = [];
-for (const check of selected) {
-  step(TITLES[check], () => {
-    const start = performance.now();
-    // the code this check sees: read when it starts (a full run lasts long enough for a commit in between)
-    const at = { commit: git(['rev-parse', '--short', 'HEAD']), dirty: !!git(['status', '--porcelain']) };
-    let outcome: Outcome;
+/** The checks running now, in this process or another. A marker left by a run that died is removed. */
+function runningNow(): Partial<Record<Check, Marker>> {
+  const found: Partial<Record<Check, Marker>> = {};
+  for (const c of CHECKS) {
+    let m: Marker;
     try {
-      outcome = RUNNERS[check]();
-    } catch (e) {
-      outcome = { status: 'error', reason: (e as Error).message, target: check, findings: [] };
+      m = JSON.parse(readFileSync(markerPath(c), 'utf8')) as Marker;
+    } catch {
+      continue;
     }
-    const result: CheckResult = { check, ...outcome, ranAt: Date.now(), ...at, ms: performance.now() - start };
-    writeFileSync(join(checksDir, `${check}.json`), JSON.stringify(result, null, 2));
-    ranNow.push(result);
-    const what = result.status === 'findings' ? `${result.findings.length} finding(s)` : result.status;
-    log(`  ${check}: ${what}${result.reason ? ` (${result.reason})` : ''}`);
-  });
+    if (isAlive(m.pid)) found[c] = m;
+    else rmSync(markerPath(c), { force: true });
+  }
+  return found;
 }
 
-const report = step('Write the report', () => {
+const mine = new Set<Check>();
+function markRunning(c: Check, startedAt: number) {
+  writeFileSync(markerPath(c), JSON.stringify({ pid: process.pid, startedAt } satisfies Marker));
+  mine.add(c);
+}
+function unmark(c: Check) {
+  rmSync(markerPath(c), { force: true });
+  mine.delete(c);
+}
+
+// ---------- the report: rewritten when a check starts and when it ends
+
+interface Report {
+  reportPath: string;
+  jsonPath: string;
+  s: SuppressionCheck;
+  results: Partial<Record<Check, CheckResult>>;
+}
+
+function writeReport(): Report {
   const results: Partial<Record<Check, CheckResult>> = {};
   for (const c of CHECKS) {
     try {
@@ -342,10 +421,8 @@ const report = step('Write the report', () => {
   try {
     suppressions = (JSON.parse(readFileSync(suppressionsFile, 'utf8')) as { suppressions?: Suppression[] }).suppressions ?? [];
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
-      console.error(`${rel(suppressionsFile)} is not valid JSON: ${(e as Error).message}`);
-      process.exit(2);
-    }
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
+      throw new Error(`${rel(suppressionsFile)} is not valid JSON: ${(e as Error).message}`);
   }
   const all = Object.values(results).flatMap((r) => r.findings);
   const checksRun = new Set(
@@ -357,10 +434,12 @@ const report = step('Write the report', () => {
   s.open.sort(byPriority);
   s.suppressed.sort((a, b) => byPriority(a.finding, b.finding));
 
+  const running = runningNow();
+  const startedAt = Object.fromEntries(Object.entries(running).map(([c, m]) => [c, m.startedAt])) as Partial<Record<Check, number>>;
   const generatedAt = Date.now();
   const reportPath = join(out, 'report.md');
   const jsonPath = join(out, 'findings.json');
-  writeFileSync(reportPath, renderReport(results, s, { generatedAt, commit, dirty, branch, rootFromReport: '../..' }));
+  writeFileSync(reportPath, renderReport(results, s, { generatedAt, commit, dirty, branch, rootFromReport: '../..', running: startedAt }));
   writeFileSync(
     jsonPath,
     JSON.stringify(
@@ -371,9 +450,10 @@ const report = step('Write the report', () => {
         branch,
         checks: CHECKS.map((c) => {
           const r = results[c];
-          if (!r) return { check: c, status: 'not-run' };
+          const runningSince = running[c] ? new Date(running[c].startedAt).toISOString() : undefined;
+          if (!r) return { check: c, status: 'not-run', runningSince };
           const { findings, ...rest } = r;
-          return { ...rest, ranAt: new Date(r.ranAt).toISOString(), ms: Math.round(r.ms), findings: findings.length };
+          return { ...rest, ranAt: new Date(r.ranAt).toISOString(), ms: Math.round(r.ms), findings: findings.length, runningSince };
         }),
         open: s.open,
         suppressed: s.suppressed.map(({ finding, suppression }) => ({ ...finding, suppression })),
@@ -388,7 +468,120 @@ const report = step('Write the report', () => {
     ),
   );
   return { reportPath, jsonPath, s, results };
+}
+
+/** writeReport, or exit 2 if security-suppressions.json can't be read (nothing sensible to report then). */
+function writeReportOrExit(): Report {
+  try {
+    return writeReport();
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(2);
+  }
+}
+
+// a run that ends early (Ctrl+C, a crash) must not leave the report saying its checks are still running
+process.on('exit', () => {
+  if (!mine.size) return;
+  for (const c of [...mine]) unmark(c);
+  try {
+    writeReport();
+  } catch {
+    // nothing more to do on the way out
+  }
 });
+process.on('SIGINT', () => process.exit(130));
+
+// ---------- main
+
+mkdirSync(checksDir, { recursive: true });
+mkdirSync(logsDir, { recursive: true });
+log(
+  reportOnly
+    ? 'Security report from the last results'
+    : `Security checks: ${selected.join(', ')}, in parallel · ${branch ?? '?'} at ${commit ?? '?'}${dirty ? ' + uncommitted changes' : ''}`,
+);
+
+const openLog = (name: string) => createWriteStream(join(logsDir, `${name}.log`), { flags: 'w' });
+const closeLog = (s: WriteStream) => new Promise<void>((done) => s.end(done));
+const lastLines = (name: string, n = 15) => {
+  try {
+    return readFileSync(join(logsDir, `${name}.log`), 'utf8')
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .slice(-n);
+  } catch {
+    return [];
+  }
+};
+
+let buildFailed = false;
+const imageReady: Promise<void> =
+  opts.build && needsImage
+    ? (async () => {
+        const args = ['build', '--pull', '-t', imageName, '.']; // no settings at build time: see the Dockerfile
+        log(`▶ image build: docker ${args.join(' ')} · log ${rel(join(logsDir, 'build.log'))}`);
+        const start = performance.now();
+        const logFile = openLog('build');
+        const r = await run('docker', args, { logFile, keepOut: false });
+        await closeLog(logFile);
+        if (r.status === 0) log(`✔ image build (${fmt(performance.now() - start)})`);
+        else {
+          buildFailed = true;
+          log(`✖ image build failed (exit ${r.status}): scout and the image scan use the previous image, if any`);
+          for (const l of lastLines('build')) console.log(`    ${l}`);
+        }
+      })()
+    : Promise.resolve();
+
+// another run already doing a check: leave it to that run rather than racing on the same files
+const busy = runningNow();
+const blocked = selected.filter((c) => busy[c]);
+for (const c of blocked)
+  log(
+    `✖ ${c}: already running in another process (pid ${busy[c]!.pid}, since ${new Date(busy[c]!.startedAt).toLocaleTimeString('en-GB')})`,
+  );
+
+const ranNow: CheckResult[] = [];
+async function runCheck(check: Check): Promise<void> {
+  if (NEEDS_IMAGE.includes(check)) await imageReady;
+  const startedAt = Date.now();
+  const start = performance.now();
+  // the code this check sees: read when it starts (a full run lasts long enough for a commit in between)
+  const at = { commit: git(['rev-parse', '--short', 'HEAD']), dirty: !!git(['status', '--porcelain']) };
+  markRunning(check, startedAt);
+  writeReportOrExit();
+  log(`▶ ${check} · log ${rel(join(logsDir, `${check}.log`))}`);
+  const logFile = openLog(check);
+  let outcome: Outcome;
+  try {
+    outcome = await RUNNERS[check](logFile);
+  } catch (e) {
+    outcome = { status: 'error', reason: (e as Error).message, target: check, findings: [] };
+  }
+  await closeLog(logFile);
+  const result: CheckResult = { check, ...outcome, ranAt: Date.now(), ...at, ms: performance.now() - start };
+  writeFileSync(join(checksDir, `${check}.json`), JSON.stringify(result, null, 2));
+  ranNow.push(result);
+  unmark(check);
+  writeReportOrExit();
+  const what = result.status === 'findings' ? `${result.findings.length} finding(s)` : result.status;
+  log(`${result.status === 'error' ? '✖' : '✔'} ${check}: ${what}${result.reason ? ` (${result.reason})` : ''} (${fmt(result.ms)})`);
+  if (result.status === 'error') for (const l of lastLines(check)) console.log(`    ${l}`);
+}
+
+// a line now and then, so a quiet terminal doesn't look stuck
+const heartbeat = setInterval(() => {
+  const now = Date.now();
+  const list = [...mine].map((c) => `${c} ${fmt(now - (runningNow()[c]?.startedAt ?? now))}`);
+  if (list.length) log(`  still running: ${list.join(', ')}`);
+}, 60_000);
+heartbeat.unref();
+
+await Promise.all([imageReady, ...selected.filter((c) => !blocked.includes(c)).map(runCheck)]);
+clearInterval(heartbeat);
+
+const report = writeReportOrExit();
 
 // ---------- summary
 
@@ -408,8 +601,9 @@ if (s.open.some((f) => f.rotate))
 const problems = s.unused.length + s.expired.length + s.invalid.length;
 if (problems) console.log(`\n${problems} problem(s) in ${rel(suppressionsFile)}: see the end of the report.`);
 console.log(`\nReport:   ${report.reportPath}   (Ctrl+Shift+V in VS Code for the preview)`);
-console.log(`Findings: ${report.jsonPath}\n`);
+console.log(`Findings: ${report.jsonPath}`);
+if (ranNow.length) console.log(`Logs:     ${logsDir}\n`);
 log(`Done in ${fmt(elapsed())}`);
 
-const failed = ranNow.some((r) => r.status === 'error') || buildFailed;
+const failed = ranNow.some((r) => r.status === 'error') || buildFailed || blocked.length > 0;
 process.exit(failed ? 2 : s.open.length ? 1 : 0);

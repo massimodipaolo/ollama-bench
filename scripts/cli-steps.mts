@@ -6,8 +6,9 @@
 /** 850ms · 12.3s · 4m 5s */
 export function fmt(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
-  const s = ms / 1000;
-  return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
+  if (ms < 59_950) return `${(ms / 1000).toFixed(1)}s`;
+  const s = Math.round(ms / 1000); // round once: 119.6 s is 2m 0s, not 1m 60s
+  return `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
 export function createSteps(total: number) {

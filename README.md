@@ -58,7 +58,7 @@ automatically when the DB opens.
     urgent first, with its fix (`.data/security/report.md`, plus `findings.json`). Accepted findings go in
     `security-suppressions.json`, each with its reason. Every security entry in Run and Debug goes through it, so each
     one updates the report and keeps the other checks' last results. Run `security:all` before a push or a pull
-    request (about 8 minutes).
+    request (about 6 minutes: the checks run in parallel).
   - `pnpm security:codeql` (`security:codeql`): CodeQL's security-extended queries on the sources. About a minute
     with the CLI in a folder of its own (see scripts/README.md), still too long for a hook. `--report md,html` writes a readable report.
   - `pnpm audit --prod` (`security:audit`): known vulnerabilities in the production dependencies of
