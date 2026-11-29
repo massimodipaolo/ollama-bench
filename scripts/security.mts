@@ -1,7 +1,7 @@
 /**
  * Every security check in one run, and one report of what they found.
  *
- *   pnpm security                       # all four checks: audit, scout, secrets, codeql
+ *   pnpm security                       # all five checks: audit, scout, secrets, semgrep, codeql
  *   pnpm security audit scout           # some of them (the others keep their last result in the report)
  *   pnpm security --build               # rebuild the Docker image first (scout and the image secret scan read it)
  *   pnpm security --report-only         # no scan: rebuild the report from the last results (after editing suppressions)
@@ -9,6 +9,7 @@
  *   audit    pnpm audit: known vulnerabilities in the dependencies (production and dev, told apart)
  *   scout    Docker Scout: CVEs in the image (OS packages, Node, the npm packages it ships)
  *   secrets  gitleaks (scripts/gitleaks.mts): git history, working tree and image, including own .env values
+ *   semgrep  Semgrep registry rulesets on the sources, in Docker (scripts/semgrep.mts)
  *   codeql   CodeQL security-extended queries on the sources (scripts/codeql.mts; reuses the database when unchanged)
  *
  * Output in .data/security/:
@@ -36,18 +37,20 @@ import {
   fromCodeql,
   fromGitleaks,
   fromScout,
+  fromSemgrep,
   renderReport,
   type AuditReport,
   type Check,
   type CheckResult,
   type GitleaksResults,
   type ScoutSarif,
+  type SemgrepResults,
   type Suppression,
 } from './security-findings.mjs';
 
-const USAGE = `Usage: pnpm security [audit] [scout] [secrets] [codeql] [--build] [--image <name>] [--report-only]
+const USAGE = `Usage: pnpm security [audit] [scout] [secrets] [semgrep] [codeql] [--build] [--image <name>] [--report-only]
 
-  audit | scout | secrets | codeql   the checks to run (default: all four)
+  audit | scout | secrets | semgrep | codeql   the checks to run (default: all five)
   --build          rebuild the Docker image first (as the docker:build task does)
   --image <name>   image for scout and the image secret scan (default <folder>:local, e.g. ollama-bench:local)
   --report-only    run nothing: rebuild report.md and findings.json from the last results
@@ -215,6 +218,41 @@ function runSecrets(): Outcome {
   });
 }
 
+function runSemgrep(): Outcome {
+  const started = Date.now();
+  const r = script('semgrep.mts', []);
+  const target = 'the sources, Semgrep registry rulesets';
+  if (r.status === 2) return unavailable('Docker is not running', target);
+  if (r.status !== 0 && r.status !== 1)
+    return { status: 'error', reason: `scripts/semgrep.mts exited with ${r.status}`, target, findings: [] };
+  const resultsPath = join(root, '.data', 'semgrep', 'results.json');
+  // one open file for the age check and the read, as in runSecrets
+  let text: string | undefined;
+  try {
+    const fd = openSync(resultsPath, 'r');
+    try {
+      if (fstatSync(fd).mtimeMs >= started - 1000) text = readFileSync(fd, 'utf8');
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    // missing: the script deletes the previous results before scanning
+  }
+  if (text === undefined) return { status: 'error', reason: 'Semgrep wrote no results', target, findings: [] };
+  const results = JSON.parse(text) as SemgrepResults;
+  const notes = [
+    results.signedIn ? 'signed in' : '',
+    results.proOnlyRules.length ? `${results.proOnlyRules.length} rule(s) not run: Pro engine only` : '',
+    results.errorFiles ? `${results.errorFiles} file(s) not fully analyzed` : '',
+  ].filter(Boolean);
+  return withFindings({
+    target: `${results.configs.join(' ')} on ${results.scanned} files${notes.length ? ` (${notes.join(', ')})` : ''}`,
+    tool: `Semgrep ${results.semgrep}`,
+    report: '.data/semgrep/results.sarif',
+    findings: fromSemgrep(results),
+  });
+}
+
 function runCodeql(): Outcome {
   const started = Date.now();
   const r = script('codeql.mts', ['--report', 'md,html']);
@@ -234,11 +272,18 @@ function runCodeql(): Outcome {
   });
 }
 
-const RUNNERS: Record<Check, () => Outcome> = { audit: runAudit, scout: runScout, secrets: runSecrets, codeql: runCodeql };
+const RUNNERS: Record<Check, () => Outcome> = {
+  audit: runAudit,
+  scout: runScout,
+  secrets: runSecrets,
+  semgrep: runSemgrep,
+  codeql: runCodeql,
+};
 const TITLES: Record<Check, string> = {
   audit: 'pnpm audit (dependencies)',
   scout: 'Docker Scout (image CVEs)',
   secrets: 'gitleaks (history, tree, image)',
+  semgrep: 'Semgrep (sources, registry rulesets)',
   codeql: 'CodeQL (sources; long when the database must be rebuilt)',
 };
 

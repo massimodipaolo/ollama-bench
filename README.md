@@ -54,7 +54,7 @@ automatically when the DB opens.
   (GitHub's default setup) checks every pull request.
 - **Local security checks**, each with a Run and Debug entry in the **security** group. Usage, options and how to
   act on findings: [scripts/README.md](scripts/README.md#security-checks).
-  - `pnpm security` (`security:all`): the four checks below in one run, and one report of every open finding, most
+  - `pnpm security` (`security:all`): the five checks below in one run, and one report of every open finding, most
     urgent first, with its fix (`.data/security/report.md`, plus `findings.json`). Accepted findings go in
     `security-suppressions.json`, each with its reason.
   - `pnpm security:codeql` (`security:codeql`): CodeQL's security-extended queries on the sources. It takes 15–20
@@ -66,6 +66,8 @@ automatically when the DB opens.
   - `pnpm security:secrets` (`security:secrets`): gitleaks on the whole history, the working tree (git-ignored files
     included) and the Docker image. It also searches for the values in `.env` / `.env.docker` wherever they were
     copied. It writes a Markdown report every time (`.data/gitleaks/report.md`).
+  - `pnpm security:semgrep` (`security:semgrep`): Semgrep's registry rulesets (default, security audit, OWASP Top Ten,
+    Dockerfile) on the sources, in Docker. `SEMGREP_APP_TOKEN` in `.env` (optional) signs in to Semgrep.
 
 ## Docker
 

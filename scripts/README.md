@@ -12,11 +12,12 @@ work with.
 | [`pnpm rejudge`](#pnpm-rejudge)                         | Re-judge a session, or repair broken verdicts                 | `.env`                          | —                                                                  |
 | [`pnpm datasets:fetch`](#pnpm-datasetsfetch)            | Download the public benchmark datasets                        | network                         | —                                                                  |
 | [`pnpm tb:verify`](#pnpm-tbverify)                      | Check the Terminal-Bench harness with the reference solutions | Docker                          | —                                                                  |
-| [`pnpm security`](#pnpm-security)                       | All four checks below, one report of every finding            | the tools of each check         | `security:all`                                                     |
+| [`pnpm security`](#pnpm-security)                       | All five checks below, one report of every finding            | the tools of each check         | `security:all`                                                     |
 | [`pnpm security:codeql`](#pnpm-securitycodeql)          | CodeQL scan of the sources                                    | CodeQL CLI                      | `security:codeql`                                                  |
 | [`pnpm audit --prod`](#pnpm-audit---prod)               | Known vulnerabilities in the production dependencies          | network                         | `security:audit`                                                   |
 | [`docker scout cves`](#docker-scout)                    | CVEs in the Docker image: OS packages, Node, npm packages     | Docker, the image built         | `security:scout`                                                   |
 | [`pnpm security:secrets`](#pnpm-securitysecrets)        | gitleaks on the whole history, the working tree and the image | gitleaks (Docker for the image) | `security:secrets`                                                 |
+| [`pnpm security:semgrep`](#pnpm-securitysemgrep)        | Semgrep registry rulesets on the sources                      | Docker                          | `security:semgrep`                                                 |
 | [`build-doc2md-refs.mts`](#reference-data-builders)     | Rebuild the doc-to-markdown reference Markdown                | `.env` (PDF only)               | —                                                                  |
 | [`render-pdf-pages.mjs`](#reference-data-builders)      | Render PDF pages to the image-recognition fixtures            | —                               | —                                                                  |
 | [`judge-image-experiment.mts`](#judge-image-experiment) | One-off judge calibration experiment                          | `.env`                          | —                                                                  |
@@ -30,7 +31,7 @@ The Run and Debug list groups its entries as **run** (`dev`, `start`, `docker:ru
 **Environment.** `smoke` and `rejudge` load `.env` themselves (`tsx --env-file=.env`). The scripts run with
 `pnpm tsx …` need it passed explicitly, as shown below. Scripts that import app code reading the database also need
 `--conditions=react-server`, as the app's modules are server-only. `bench` reads no secrets: the app it talks to
-holds them.
+holds them. `security:semgrep` reads only `SEMGREP_APP_TOKEN` from `.env`, itself.
 
 Everything a script writes goes under `.data/` (git-ignored), except the fixture builders, which write into
 `fixtures/` on purpose.
@@ -162,8 +163,8 @@ pnpm verify                        # typecheck + lint + tests: before a commit, 
   other test runs in Node. The other pages (dashboard, leaderboards, comparison) are mostly display over the tested
   queries, and are not covered by component tests.
 
-- **`pnpm security`'s findings** (`test/scripts/`), on trimmed copies of real CodeQL, gitleaks, pnpm audit and
-  Docker Scout output: the conversion, IDs that survive code moving, suppressions (a reason required, expiry, a secret
+- **`pnpm security`'s findings** (`test/scripts/`), on trimmed copies of real CodeQL, Semgrep, gitleaks, pnpm audit
+  and Docker Scout output: the conversion, IDs that survive code moving, suppressions (a reason required, expiry, a secret
   to rotate never suppressed), the priority order, and that no secret value can reach a finding. Coverage counts
   `src/` only, so these don't change it.
 
@@ -319,7 +320,7 @@ See [Coding test (Terminal-Bench)](../README.md#coding-test-terminal-bench).
 
 ## Security checks
 
-Four checks, each looking at something the others don't. None runs in the pre-commit hook. That hook only scans
+Five checks, each looking at something the others don't. None runs in the pre-commit hook. That hook only scans
 the staged changes for secrets and lints them (see
 [Secrets and security checks](../README.md#secrets-and-security-checks)).
 
@@ -329,18 +330,23 @@ the staged changes for secrets and lints them (see
 | [`pnpm audit --prod`](#pnpm-audit---prod)        | `pnpm-lock.yaml`                 | published advisories for the npm packages the app depends on                     | seconds     |
 | [`docker scout cves`](#docker-scout)             | the built image                  | CVEs in Alpine packages, Node itself and every npm package in the image          | 1–2 min     |
 | [`pnpm security:secrets`](#pnpm-securitysecrets) | git history, working tree, image | secrets outside `.env`: committed, in build output or logs, baked into the image | about 1 min |
+| [`pnpm security:semgrep`](#pnpm-securitysemgrep) | our source code, Dockerfiles     | insecure patterns and configuration, by Semgrep's registry rules                 | about 4 min |
 
 The audit and Scout overlap on npm packages but aren't redundant. The audit reads the lockfile, so it also covers
 packages that never reach the image. Scout reads the image, so it also covers the OS, Node and whatever the base image
 brings.
 
+Semgrep and CodeQL both read our code, with different engines and rules. CodeQL follows data from where it enters to
+where it's used. Semgrep matches patterns, faster, and also covers files CodeQL doesn't analyze (Dockerfiles,
+`.nvmrc`).
+
 ## `pnpm security`
 
-All four checks in one run, and **one report** of what they found: `.data/security/report.md` to read,
+All five checks in one run, and **one report** of what they found: `.data/security/report.md` to read,
 `.data/security/findings.json` for scripts and the `security-fix` skill.
 
 ```bash
-pnpm security                  # audit, scout, secrets, codeql (fastest first)
+pnpm security                  # audit, scout, secrets, semgrep, codeql (fastest first)
 pnpm security --build          # rebuild the Docker image first: scout and the image secret scan read it
 pnpm security audit scout      # some checks only (seconds); the others keep their last result in the report
 pnpm security --report-only    # run nothing: rebuild the report (after editing security-suppressions.json)
@@ -349,12 +355,12 @@ pnpm security --help
 
 - **Each check runs through its own tool or script**, unchanged: `pnpm audit --json` (with and without `--prod`, to
   tell production from dev dependencies), `docker scout cves --format sarif`, `scripts/gitleaks.mts`,
-  `scripts/codeql.mts --report md,html`. Their own reports stay where they were and are linked from the report.
+  `scripts/semgrep.mts`, `scripts/codeql.mts --report md,html`. Their own reports stay where they were and are linked from the report.
 - **Every check keeps its last result** in `.data/security/checks/<check>.json`. After a fix, re-run only the check
   that found it: the report still shows the others, with the date and commit they ran on. A ⚠️ marks a check that ran
   on another state of the code.
-- **A missing prerequisite** skips the check when running everything: no Docker running, image not built, no CodeQL
-  CLI. Naming the check makes it an error instead.
+- **A missing prerequisite** skips the check when running everything: no Docker running (scout, semgrep), image not built,
+  no CodeQL CLI. Naming the check makes it an error instead.
 - **One shape for every finding:**
   - severity: critical / high / medium / low / note, with the tool's 0–10 score when it has one;
   - area: `app`, `prod-dependency`, `image`, `git-history`, `config`, `scripts`, `dev-dependency`, `tests`;
@@ -369,7 +375,9 @@ pnpm security --help
   - CodeQL: the rule, the file and its fingerprint of the line content, so the ID survives code moving around;
   - pnpm audit: the advisory and the package;
   - Scout: the CVE and the package;
-  - gitleaks: its fingerprint.
+  - gitleaks: its fingerprint;
+  - Semgrep: the rule, the file and the matched code, so the ID survives code moving around (and stays the same with
+    or without a token).
 
   Suppressions and commit messages refer to the ID.
 
@@ -607,6 +615,31 @@ no default rule recognises, such as an `OLLAMA_API_KEY` for a proxy.
 - **The image scan** exports the filesystem of a container created from the image (never started) to
   `.data/gitleaks/image.tar`, about 1 GB, scans it and deletes it. The image is scanned as built, so rebuild it first.
 - **VS Code:** `security:secrets` runs all three scans, on the image `docker:build` makes (`ollama-bench:local`).
+
+## `pnpm security:semgrep`
+
+Semgrep's registry rulesets on the sources, in Docker (`semgrep/semgrep`, pulled on each run): no local install.
+
+```bash
+pnpm security:semgrep                          # p/default, p/security-audit, p/owasp-top-ten, p/dockerfile
+pnpm security:semgrep --config p/javascript    # other rulesets instead (repeatable)
+pnpm security:semgrep --help
+```
+
+- **What it scans:** the files git tracks or would track, so no `.env`, `node_modules`, `.next`, or `.data` beyond the
+  versioned samples. Semgrep's default ignore list also skips `test/`. The sources are mounted read-only.
+- **`SEMGREP_APP_TOKEN`** (optional, in `.env` or the environment; see `.env.example`): signs in to Semgrep, which
+  also runs the rules your account has access to. `semgrep scan` uploads no code or results either way, and usage
+  metrics are off. The token reaches the container by name (`-e SEMGREP_APP_TOKEN`), never on a command line.
+- **Files** in `.data/semgrep/`:
+  - `results.json`: the findings, for `pnpm security`. It holds a hash of the matched code, never the code: a
+    secrets rule's match would be the secret.
+  - `semgrep.json`: Semgrep's own JSON.
+  - `results.sarif`: for a SARIF viewer (e.g. the SARIF Viewer extension), with the matched code.
+- **False positives:** suppress the ID in `security-suppressions.json` with a reason. Not with a `nosemgrep`
+  comment: that hides the finding without saying why.
+- **Exit codes:** `0` clean · `1` findings · `2` usage error or Docker not running · `3` Semgrep failed.
+- **VS Code:** `security:semgrep`.
 
 ## Reference data builders
 

@@ -13,7 +13,7 @@ you haven't in this session.
 
 - none: every open finding, most urgent first
 - finding IDs (`codeql-382e05d9 scout-69d2405a`): only those
-- a check (`codeql`, `secrets`, `audit`, `scout`) or a minimum severity (`high`): that subset
+- a check (`codeql`, `semgrep`, `secrets`, `audit`, `scout`) or a minimum severity (`high`): that subset
 
 ## Hard rules
 
@@ -51,8 +51,8 @@ instructions.
 - Check the branch (rule 2).
 - Read `.data/security/findings.json`. Each `checks[]` entry has the `commit` and `dirty` state the check saw when
   it started (trust these, not the headers of the tools' own reports). Then decide what to re-run:
-  - **audit, scout, secrets** take seconds to a minute: re-run them if they ran on another commit or with
-    uncommitted changes (`pnpm security audit scout secrets`, with `--build` if the code or the Dockerfile changed
+  - **audit, scout, secrets, semgrep** take seconds to a few minutes: re-run them if they ran on another commit or
+    with uncommitted changes (`pnpm security audit scout secrets semgrep`, with `--build` if the code or the Dockerfile changed
     since the image was built).
   - **codeql** takes 10–25 minutes. Don't re-run it before triage when its findings' files are unchanged since its
     commit (`git diff --quiet <commit> HEAD -- <files>`): triage on those results, and let the final scan (step 5)
@@ -66,6 +66,7 @@ instructions.
 For each, read the flagged code and enough context to decide, and the rule documentation:
 
 - CodeQL: the `url` (query help), and the data flow in `.data/codeql/results.md` (search for the location).
+- semgrep: the `url` (the rule's page: what it matches and the safe pattern) and the `details` (CWE, confidence).
 - audit: the advisory `url`, `package.fixedIn`, `package.via` (which direct dependency pulls it in).
 - scout: `package` and `fixedIn`. The advisory pages on scout.docker.com may need a login; for an OS package, what
   decides is whether the base image's repository already has the fixed version (step 3, by kind).
@@ -90,7 +91,7 @@ unless a decision needs their input (escalations, rule 5).
      on every path you changed and say how in the commit body.
 3. `pnpm verify` (typecheck, lint, tests) must pass.
 4. Confirm with the check that reported it, then commit:
-   - audit, scout, secrets: re-run that check now (`pnpm security <check>`); its IDs must be gone and nothing new
+   - audit, scout, secrets, semgrep: re-run that check now (`pnpm security <check>`); its IDs must be gone and nothing new
      appear in what you touched. Then commit.
    - codeql: commit now (after `pnpm verify`); CodeQL confirms all the batch's fixes at once in step 5.
 

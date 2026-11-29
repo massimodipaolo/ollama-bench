@@ -2,7 +2,7 @@
   // Run & Debug configurations, in four groups of the launch list (presentation.group, sorted by name):
   //   1-run       the app: dev server, production server, Docker image
   //   2-bench     benchmark runs, and the AI SDK update that precedes a re-benchmark
-  //   3-security  all checks in one report, dependency audit, image CVE scan, secret scan, CodeQL scan
+  //   3-security  all checks in one report, dependency audit, image CVE scan, secret scan, Semgrep scan, CodeQL scan
   //   4-test      the Vitest suite: once, watch, coverage, debugging the open test file, verify
   // (security and test are documented in scripts/README.md)
   // Tasks they depend on live in .vscode/tasks.json.
@@ -109,7 +109,7 @@
 
     // ---------- 3-security
     {
-      // All four checks below in one run (scripts/security.mts), after rebuilding the image: one report of every open
+      // All five checks below in one run (scripts/security.mts), after rebuilding the image: one report of every open
       // finding, most urgent first, with its fix (.data/security/report.md, findings.json for the security-fix skill).
       // CodeQL makes it long when the sources changed (15-20 minutes); `pnpm security audit scout` takes seconds.
       "name": "security:all",
@@ -153,6 +153,18 @@
       "presentation": { "group": "3-security", "order": 3 }
     },
     {
+      // Semgrep in Docker (scripts/semgrep.mts): the p/default, p/security-audit, p/owasp-top-ten and p/dockerfile
+      // rulesets on the files git sees, sources mounted read-only. SEMGREP_APP_TOKEN in .env (optional) signs in for
+      // the rules your account can run; nothing is uploaded. Lists the findings; results.sarif in .data/semgrep/ for a
+      // SARIF viewer. About 4 minutes.
+      "name": "security:semgrep",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "pnpm security:semgrep",
+      "cwd": "${workspaceFolder}",
+      "presentation": { "group": "3-security", "order": 4 }
+    },
+    {
       // CodeQL security-extended queries on the sources (scripts/codeql.mts): reuses the database when the sources
       // haven't changed, then writes results.md / results.html in .data/codeql/ and prints links to them. Takes
       // about 15-20 minutes; `pnpm security:codeql --report-only` rewrites the reports from the last scan in a second.
@@ -161,7 +173,7 @@
       "request": "launch",
       "command": "pnpm security:codeql --report md,html",
       "cwd": "${workspaceFolder}",
-      "presentation": { "group": "3-security", "order": 4 }
+      "presentation": { "group": "3-security", "order": 5 }
     },
 
     // ---------- 4-test

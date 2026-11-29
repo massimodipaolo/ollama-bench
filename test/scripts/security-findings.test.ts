@@ -13,6 +13,7 @@ import {
   fromCodeql,
   fromGitleaks,
   fromScout,
+  fromSemgrep,
   parsePurl,
   renderReport,
   type AuditReport,
@@ -20,6 +21,7 @@ import {
   type GitleaksResults,
   type ScoutSarif,
   type SecurityFinding,
+  type SemgrepResults,
 } from '../../scripts/security-findings.mjs';
 
 const codeqlFinding = (o: Partial<CodeqlFinding> = {}): CodeqlFinding => ({
@@ -154,6 +156,60 @@ const gitleaks: GitleaksResults = {
   ],
 };
 
+const semgrepResult = (o: Partial<SemgrepResults['results'][number]> = {}): SemgrepResults['results'][number] => ({
+  rule: 'javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring',
+  severity: 'INFO',
+  message:
+    'Detected string concatenation with a non-literal variable in a util.format / console.log function. If an attacker injects a format specifier in the string, it will forge the log message. Try to use constant values for the format string.',
+  file: 'scripts/smoke.ts',
+  line: 30,
+  key: '4444eeee5555ffff',
+  cwe: ['CWE-134: Use of Externally-Controlled Format String'],
+  owasp: ['A01:2025 - Broken Access Control'],
+  confidence: 'LOW',
+  likelihood: 'MEDIUM',
+  impact: 'LOW',
+  url: 'https://semgrep.dev/r/javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring',
+  autofix: false,
+  ...o,
+});
+
+const semgrep: SemgrepResults = {
+  semgrep: '1.186.0',
+  configs: ['p/default', 'p/dockerfile'],
+  signedIn: true,
+  scanned: 177,
+  proOnlyRules: ['javascript.express.web.cors-default-config-express.cors-default-config-express'],
+  errorFiles: 0,
+  results: [
+    semgrepResult({
+      rule: 'javascript.vulnerable-components.node-version-brotli.node-version-brotli',
+      severity: 'ERROR',
+      title: 'Vulnerable Node.js Version in Version File',
+      message: 'This Node.js version file pins a runtime that is affected by CVE-2026-111497.',
+      file: '.nvmrc',
+      line: 1,
+      key: '0000aaaa1111bbbb',
+      cwe: ['CWE-1104: Use of Unmaintained Third Party Components'],
+      confidence: 'HIGH',
+      likelihood: 'HIGH',
+      impact: 'HIGH',
+    }),
+    semgrepResult(),
+    // the same line twice (e.g. a copy further down): same key
+    semgrepResult({ line: 32 }),
+    semgrepResult({
+      rule: 'dockerfile.lang.config.missing-healthcheck.missing-healthcheck',
+      severity: 'WARNING',
+      message: 'This Dockerfile has no HEALTHCHECK.',
+      file: 'Dockerfile',
+      line: 57,
+      key: '2222cccc3333dddd',
+      autofix: true,
+    }),
+  ],
+};
+
 describe('converting each tool', () => {
   it('CodeQL: rule, place, severity and score, help link, area from the path', () => {
     const [f] = fromCodeql([codeqlFinding()]);
@@ -228,6 +284,35 @@ describe('converting each tool', () => {
     expect(parsePurl('pkg:apk/alpine/musl@1.2.6-r3?os_name=alpine')).toEqual({ ecosystem: 'apk', name: 'musl', version: '1.2.6-r3' });
     expect(parsePurl('pkg:npm/%40next/env@16.4.6')).toEqual({ ecosystem: 'npm', name: '@next/env', version: '16.4.6' });
     expect(parsePurl('garbage').ecosystem).toBe('?');
+  });
+
+  it('Semgrep: severity, area from the path, its display name or the first sentence as title, rule link', () => {
+    const [brotli, fmt, , health] = fromSemgrep(semgrep);
+    expect(brotli).toMatchObject({
+      check: 'semgrep',
+      severity: 'high',
+      area: 'config',
+      title: 'Vulnerable Node.js Version in Version File',
+      location: '.nvmrc:1',
+      file: '.nvmrc',
+      line: 1,
+    });
+    expect(brotli.details).toContain('confidence HIGH');
+    expect(fmt).toMatchObject({ severity: 'note', area: 'scripts', url: expect.stringContaining('semgrep.dev/r/') });
+    expect(fmt.title).toBe('Detected string concatenation with a non-literal variable in a util.format / console.log function.');
+    expect(fmt.fix).toMatch(/security-suppressions\.json, not with a nosemgrep comment/);
+    expect(health).toMatchObject({ severity: 'medium' });
+    expect(health.fix).toMatch(/autofix/);
+    expect(fromSemgrep({ ...semgrep, results: [semgrepResult({ severity: 'CRITICAL' })] })[0].severity).toBe('critical');
+    expect(fromSemgrep({ ...semgrep, results: [semgrepResult({ severity: 'SOMETHING-NEW' })] })[0].severity).toBe('medium');
+  });
+
+  it('Semgrep IDs come from the match key (stable across runs), and a repeated match still gets its own ID', () => {
+    const ids = fromSemgrep(semgrep).map((f) => f.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every((id) => /^semgrep-[0-9a-f]{8}$/.test(id))).toBe(true);
+    // another run, another line number: same key, same ID
+    expect(fromSemgrep({ ...semgrep, results: [semgrepResult({ line: 99 })] })[0].id).toBe(ids[1]);
   });
 
   it('gitleaks: an own secret in history must be rotated; a never-committed copy just deleted; a rule match checked', () => {

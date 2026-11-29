@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import type { Finding as CodeqlFinding } from './codeql-report.mjs';
 
-export const CHECKS = ['audit', 'scout', 'secrets', 'codeql'] as const;
+export const CHECKS = ['audit', 'scout', 'secrets', 'semgrep', 'codeql'] as const;
 export type Check = (typeof CHECKS)[number];
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'note'] as const;
@@ -123,6 +123,84 @@ export function fromCodeql(findings: CodeqlFinding[]): SecurityFinding[] {
       fix: `Fix the code (see the rule's help for the safe pattern). A false positive is suppressed with a reason, never by weakening the check.`,
       url: codeqlHelp(f.ruleId),
       details: [message, f.cwes.length ? f.cwes.join(', ') : '', f.flow.length ? `data flow: ${f.flow.length} steps` : '']
+        .filter(Boolean)
+        .join(' · '),
+    };
+  });
+}
+
+// ---------- Semgrep (the results.json scripts/semgrep.mts writes)
+
+export interface SemgrepResults {
+  semgrep: string;
+  configs: string[];
+  signedIn: boolean;
+  scanned: number;
+  /** registry rules that couldn't run: they need the paid Pro engine */
+  proOnlyRules: string[];
+  /** files Semgrep couldn't fully analyze (parse errors, timeouts) */
+  errorFiles: number;
+  results: {
+    rule: string;
+    /** Semgrep's: ERROR / WARNING / INFO, or CRITICAL / HIGH / MEDIUM / LOW */
+    severity: string;
+    title?: string;
+    message: string;
+    file: string;
+    line: number;
+    /** hash of the rule, the file and the matched code (never the code: a secrets rule's match is the secret) */
+    key: string;
+    cwe: string[];
+    owasp: string[];
+    confidence?: string;
+    likelihood?: string;
+    impact?: string;
+    url?: string;
+    autofix: boolean;
+  }[];
+}
+
+const SEMGREP_SEVERITY: Record<string, Severity> = {
+  CRITICAL: 'critical',
+  ERROR: 'high',
+  HIGH: 'high',
+  WARNING: 'medium',
+  MEDIUM: 'medium',
+  LOW: 'low',
+  INFO: 'note',
+};
+
+/** The first sentence, short enough for a table cell. */
+const firstSentence = (s: string) => {
+  const first = s.split(/(?<=\.)\s/)[0].trim();
+  return first.length > 120 ? `${first.slice(0, 119)}…` : first;
+};
+
+export function fromSemgrep(r: SemgrepResults): SecurityFinding[] {
+  const seen = new Map<string, number>();
+  return r.results.map((x) => {
+    // the same code matched twice in one file by one rule: told apart by their order
+    const n = (seen.get(x.key) ?? 0) + 1;
+    seen.set(x.key, n);
+    return {
+      id: idOf('semgrep', n > 1 ? `${x.key}\0${n}` : x.key),
+      check: 'semgrep',
+      severity: SEMGREP_SEVERITY[x.severity.toUpperCase()] ?? 'medium',
+      area: areaOfFile(x.file),
+      rule: x.rule,
+      title: x.title ?? firstSentence(x.message),
+      location: `${x.file}:${x.line}`,
+      file: x.file,
+      line: x.line,
+      fix: `${x.autofix ? 'Semgrep has an autofix for it (see the rule). ' : ''}Fix the code as the rule explains. A false positive is suppressed with a reason in security-suppressions.json, not with a nosemgrep comment.`,
+      url: x.url,
+      details: [
+        x.message,
+        [...x.cwe, ...x.owasp].join(', '),
+        [x.confidence && `confidence ${x.confidence}`, x.likelihood && `likelihood ${x.likelihood}`, x.impact && `impact ${x.impact}`]
+          .filter(Boolean)
+          .join(', '),
+      ]
         .filter(Boolean)
         .join(' · '),
     };
@@ -377,6 +455,7 @@ const CHECK_LABEL: Record<Check, string> = {
   audit: 'pnpm audit',
   scout: 'Docker Scout',
   secrets: 'gitleaks',
+  semgrep: 'Semgrep',
   codeql: 'CodeQL',
 };
 const SEVERITY_ICON: Record<Severity, string> = { critical: '🟥', high: '🟧', medium: '🟨', low: '🟦', note: '⬜' };
