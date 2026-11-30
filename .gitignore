@@ -45,6 +45,7 @@ next-env.d.ts
 # Only the sample source files are versioned: tests read them from .data/files.
 /.data/*
 !/.data/files/
+/.scanboard
 
 # logs
 *.log

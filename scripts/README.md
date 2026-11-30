@@ -335,9 +335,10 @@ pnpm security:codeql --help    # one scanner on its own, with its options (also 
 pnpm exec scanboard doctor     # what each check needs on this machine
 ```
 
-- **Report:** `.data/security/report.md` (and `findings.json`), each check's output in `.data/security/logs/`, the
-  scanners' own reports in `.data/codeql/`, `.data/gitleaks/`, `.data/semgrep/`.
-- **Settings:** `scanboard.config.json`. Here: the data folder is `.data` (the project's usual one), and the working
+- **Report:** `.scanboard/security/report.md` (and `findings.json`), each check's output in
+  `.scanboard/security/logs/`, the scanners' own reports in `.scanboard/codeql/`, `.scanboard/gitleaks/`,
+  `.scanboard/semgrep/`. All git-ignored, apart from the project's own `.data/`.
+- **Settings:** `scanboard.config.json`. Here: CodeQL also skips `.data/` (datasets, DB backups, reports), and the working
   tree secret scan skips the downloaded datasets and the copy `next build` traces into `.next/standalone`. Every
   other setting is scanboard's default: areas `src/` (app), `scripts/`, `test/`; own secrets read from `.env` and
   `.env.docker`; the image `ollama-bench:local`, built from the `Dockerfile`.
@@ -350,7 +351,7 @@ pnpm exec scanboard doctor     # what each check needs on this machine
   optionally with finding IDs, a check name or a minimum severity.
 - **CodeQL:** install the CLI in a folder of its own (e.g. `%LOCALAPPDATA%\codeql-home\codeql`): in a crowded
   folder such as `%LOCALAPPDATA%` itself, a 1-minute scan takes half an hour. `doctor` warns about it.
-- **Updates:** Renovate opens a pull request for each new scanboard version (`renovate.json`).
+- **Updates:** `pnpm up @massimo.dipaolo/scanboard` for a new version, then `pnpm security` to compare the report.
 
 ## Reference data builders
 

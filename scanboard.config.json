@@ -1,6 +1,6 @@
 {
-  "$schema": "./node_modules/@massimodipaolo/scanboard/schema.json",
-  "dataDir": ".data",
+  "$schema": "./node_modules/@massimo.dipaolo/scanboard/schema.json",
+  "dataDir": ".scanboard",
   "gitleaks": {
     "allowlists": [
       {
@@ -8,5 +8,8 @@
         "paths": ["^(\\.next[\\\\/]standalone[\\\\/])?\\.data[\\\\/]datasets[\\\\/]"]
       }
     ]
+  },
+  "codeql": {
+    "pathsIgnore": ["node_modules", ".next", ".data"]
   }
 }

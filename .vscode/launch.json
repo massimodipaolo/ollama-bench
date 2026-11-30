@@ -110,11 +110,11 @@
     // ---------- 3-security
     // Every entry runs `pnpm security`, i.e. scanboard (dev dependency, settings in scanboard.config.json): it runs the
     // checks it names, keeps every other check's last result, and rewrites the one report of open findings
-    // (.data/security/report.md, findings.json for the scanboard-fix skill). The report shows when and on which commit
+    // (.scanboard/security/report.md, findings.json for the scanboard-fix skill). The report shows when and on which commit
     // each check last ran.
     {
       // All five checks, after rebuilding the image (scout and the image secret scan read it): before a push or a pull
-      // request. The checks run in parallel, each one's output in .data/security/logs/: about 6 minutes, Semgrep's.
+      // request. The checks run in parallel, each one's output in .scanboard/security/logs/: about 6 minutes, Semgrep's.
       "name": "security:all",
       "type": "node-terminal",
       "request": "launch",
@@ -158,7 +158,7 @@
     {
       // Semgrep in Docker: the p/default, p/security-audit, p/owasp-top-ten and p/dockerfile
       // rulesets on the files git sees, sources mounted read-only. SEMGREP_APP_TOKEN in .env (optional) signs in for
-      // the rules your account can run; nothing is uploaded. results.sarif in .data/semgrep/ for a SARIF viewer.
+      // the rules your account can run; nothing is uploaded. results.sarif in .scanboard/semgrep/ for a SARIF viewer.
       // About 4 minutes.
       "name": "security:semgrep",
       "type": "node-terminal",
@@ -169,7 +169,7 @@
     },
     {
       // CodeQL security-extended queries on the sources: reuses the database when the sources
-      // haven't changed, and also writes results.md / results.html in .data/codeql/ with each finding's data flow.
+      // haven't changed, and also writes results.md / results.html in .scanboard/codeql/ with each finding's data flow.
       // About a minute with the CLI in a folder of its own (scanboard's README). `pnpm security:codeql --report-only`
       // rewrites its reports from the last scan.
       "name": "security:codeql",

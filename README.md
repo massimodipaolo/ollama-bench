@@ -54,7 +54,7 @@ automatically when the DB opens.
   (GitHub's default setup) checks every pull request.
 - **Local security checks**, on demand: `pnpm security` runs five checks in parallel (pnpm audit, Docker Scout,
   gitleaks, Semgrep, CodeQL) and writes one report of every open finding, most urgent first, with its fix
-  (`.data/security/report.md`). It's [scanboard](https://github.com/massimodipaolo/scanboard), a dev dependency
+  (`.scanboard/security/report.md`). It's [scanboard](https://github.com/massimodipaolo/scanboard), a dev dependency
   configured in `scanboard.config.json`; accepted findings go in `security-suppressions.json`, each with its reason.
   Run and Debug has `security:all` (before a push or a pull request) and one entry per check, and the
   `scanboard-fix` skill (Claude Code) works through the findings. Usage and what's specific to this project:
