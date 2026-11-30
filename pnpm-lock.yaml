@@ -256,6 +256,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@massimo.dipaolo/scanboard':
+        specifier: ^0.1.0
+        version: 0.1.0
       '@napi-rs/canvas':
         specifier: ^1.2.1
         version: 1.2.1
@@ -1080,6 +1083,11 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@massimo.dipaolo/scanboard@0.1.0':
+    resolution: {integrity: sha512-twG/fKuRu9SkV3INTBP/Rpl1l1+eSDDcu+lFSffvhBvT+QS4rIQqFSCPyBaXcvXIE1NnNAKU1n2tfyTSas4ZwA==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   '@mermaid-js/parser@2.0.1':
     resolution: {integrity: sha512-j37dj/h6p6pots1L7pLPPNuABEEu9WP4OYg9pW1g+nYG331j0+3canE9OagtYdytYvdSAMG+2fKU5cxep6LgjA==}
@@ -5420,6 +5428,8 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  '@massimo.dipaolo/scanboard@0.1.0': {}
 
   '@mermaid-js/parser@2.0.1':
     dependencies:

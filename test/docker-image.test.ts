@@ -35,6 +35,9 @@ describe('the Docker image gets no settings at build time', () => {
 
   it('no build command passes a secret either (VS Code task, pnpm security --build)', () => {
     expect(read('.vscode/tasks.json')).not.toMatch(/--secret/);
-    expect(read('scripts/security.mts')).not.toMatch(/'--secret'/);
+    // scanboard builds the image with the project's own extra arguments, image.buildArgs in scanboard.config.json
+    const config = JSON.parse(read('scanboard.config.json')) as { image?: { buildArgs?: string[] } };
+    expect(config.image?.buildArgs ?? []).not.toContain('--secret');
+    expect((config.image?.buildArgs ?? []).some((a) => a.startsWith('--secret='))).toBe(false);
   });
 });

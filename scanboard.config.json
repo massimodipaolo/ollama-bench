@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/@massimodipaolo/scanboard/schema.json",
+  "dataDir": ".data",
+  "gitleaks": {
+    "allowlists": [
+      {
+        "description": "downloaded third-party datasets, and the copy a local next build puts in .next/standalone (src/lib/tests/datasets.ts reads them by path)",
+        "paths": ["^(\\.next[\\\\/]standalone[\\\\/])?\\.data[\\\\/]datasets[\\\\/]"]
+      }
+    ]
+  }
+}

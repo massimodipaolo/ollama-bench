@@ -52,24 +52,13 @@ automatically when the DB opens.
   one was committed, rotate it, because removing it from a later commit doesn't remove it from history.
 - **GitHub**: the `gitleaks` workflow scans every push and pull request, so a skipped hook is still caught. CodeQL
   (GitHub's default setup) checks every pull request.
-- **Local security checks**, each with a Run and Debug entry in the **security** group. Usage, options and how to
-  act on findings: [scripts/README.md](scripts/README.md#security-checks).
-  - `pnpm security` (`security:all`): the five checks below in one run, and one report of every open finding, most
-    urgent first, with its fix (`.data/security/report.md`, plus `findings.json`). Accepted findings go in
-    `security-suppressions.json`, each with its reason. Every security entry in Run and Debug goes through it, so each
-    one updates the report and keeps the other checks' last results. Run `security:all` before a push or a pull
-    request (about 6 minutes: the checks run in parallel).
-  - `pnpm security:codeql` (`security:codeql`): CodeQL's security-extended queries on the sources. About a minute
-    with the CLI in a folder of its own (see scripts/README.md), still too long for a hook. `--report md,html` writes a readable report.
-  - `pnpm audit --prod` (`security:audit`): known vulnerabilities in the production dependencies of
-    `pnpm-lock.yaml`.
-  - `docker scout cves --only-fixed ollama-bench:local` (`security:scout`): CVEs in everything the
-    [Docker image](#docker) ships: Alpine packages, Node and the npm packages. Rebuild the image first.
-  - `pnpm security:secrets` (`security:secrets`): gitleaks on the whole history, the working tree (git-ignored files
-    included) and the Docker image. It also searches for the values in `.env` / `.env.docker` wherever they were
-    copied. It writes a Markdown report every time (`.data/gitleaks/report.md`).
-  - `pnpm security:semgrep` (`security:semgrep`): Semgrep's registry rulesets (default, security audit, OWASP Top Ten,
-    Dockerfile) on the sources, in Docker. `SEMGREP_APP_TOKEN` in `.env` (optional) signs in to Semgrep.
+- **Local security checks**, on demand: `pnpm security` runs five checks in parallel (pnpm audit, Docker Scout,
+  gitleaks, Semgrep, CodeQL) and writes one report of every open finding, most urgent first, with its fix
+  (`.data/security/report.md`). It's [scanboard](https://github.com/massimodipaolo/scanboard), a dev dependency
+  configured in `scanboard.config.json`; accepted findings go in `security-suppressions.json`, each with its reason.
+  Run and Debug has `security:all` (before a push or a pull request) and one entry per check, and the
+  `scanboard-fix` skill (Claude Code) works through the findings. Usage and what's specific to this project:
+  [scripts/README.md](scripts/README.md#security-checks-scanboard).
 
 ## Docker
 
@@ -393,7 +382,7 @@ everything already done.
   - `ai-sdk:update` updates the packages, then runs the smoke test.
 - **security:** `security:all`, `security:audit`, `security:scout`, `security:secrets`,
   `security:semgrep` and `security:codeql`, each updating the one security report (see
-  [scripts/README.md](scripts/README.md#security-checks)).
+  [scripts/README.md](scripts/README.md#security-checks-scanboard)).
 - **test:** `test`, `test:watch`, `test:coverage`, `test:debug-file` (the test file open in the editor, under the
   debugger) and `verify` (see [scripts/README.md](scripts/README.md#pnpm-test)).
 

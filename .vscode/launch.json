@@ -4,7 +4,7 @@
   //   2-bench     benchmark runs, and the AI SDK update that precedes a re-benchmark
   //   3-security  the security checks, all feeding one report: all of them (before a push), and each one
   //   4-test      the Vitest suite: once, watch, coverage, debugging the open test file, verify
-  // (security and test are documented in scripts/README.md)
+  // (security and test are documented in scripts/README.md; security is scanboard: scanboard.config.json)
   // Tasks they depend on live in .vscode/tasks.json.
   // Docker names, fixed by the workspace folder name (lowercase, as Docker requires): image <folder>:local
   // (e.g. ollama-bench:local), container and its hostname <folder>-local (e.g. ollama-bench-local).
@@ -108,9 +108,10 @@
     },
 
     // ---------- 3-security
-    // Every entry runs through `pnpm security` (scripts/security.mts): it runs the checks it names, keeps every other
-    // check's last result, and rewrites the one report of open findings (.data/security/report.md, findings.json for
-    // the security-fix skill). The report shows when and on which commit each check last ran.
+    // Every entry runs `pnpm security`, i.e. scanboard (dev dependency, settings in scanboard.config.json): it runs the
+    // checks it names, keeps every other check's last result, and rewrites the one report of open findings
+    // (.data/security/report.md, findings.json for the scanboard-fix skill). The report shows when and on which commit
+    // each check last ran.
     {
       // All five checks, after rebuilding the image (scout and the image secret scan read it): before a push or a pull
       // request. The checks run in parallel, each one's output in .data/security/logs/: about 6 minutes, Semgrep's.
@@ -144,7 +145,7 @@
       "presentation": { "group": "3-security", "order": 3 }
     },
     {
-      // gitleaks beyond the pre-commit hook (scripts/gitleaks.mts): every commit of every branch, the working tree
+      // gitleaks beyond the pre-commit hook: every commit of every branch, the working tree
       // with git-ignored files (.next, .data, logs), and the Docker image's filesystem. Also searches for the values
       // in .env / .env.docker wherever they were copied. About a minute; the image part needs `docker:build` first.
       "name": "security:secrets",
@@ -155,7 +156,7 @@
       "presentation": { "group": "3-security", "order": 4 }
     },
     {
-      // Semgrep in Docker (scripts/semgrep.mts): the p/default, p/security-audit, p/owasp-top-ten and p/dockerfile
+      // Semgrep in Docker: the p/default, p/security-audit, p/owasp-top-ten and p/dockerfile
       // rulesets on the files git sees, sources mounted read-only. SEMGREP_APP_TOKEN in .env (optional) signs in for
       // the rules your account can run; nothing is uploaded. results.sarif in .data/semgrep/ for a SARIF viewer.
       // About 4 minutes.
@@ -167,9 +168,9 @@
       "presentation": { "group": "3-security", "order": 5 }
     },
     {
-      // CodeQL security-extended queries on the sources (scripts/codeql.mts): reuses the database when the sources
+      // CodeQL security-extended queries on the sources: reuses the database when the sources
       // haven't changed, and also writes results.md / results.html in .data/codeql/ with each finding's data flow.
-      // About a minute with the CLI in a folder of its own (scripts/README.md). `pnpm security:codeql --report-only`
+      // About a minute with the CLI in a folder of its own (scanboard's README). `pnpm security:codeql --report-only`
       // rewrites its reports from the last scan.
       "name": "security:codeql",
       "type": "node-terminal",

@@ -4,23 +4,18 @@ Command-line tools for running benchmarks, fetching data, maintaining reference 
 checks. Run them from the project root. The root [README](../README.md) explains the app and the tests these scripts
 work with.
 
-| Command                                                 | What it does                                                  | Needs                           | VS Code (Run and Debug)                                            |
-| ------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------ |
-| [`pnpm test`](#pnpm-test)                               | The test suite (Vitest), with `test:coverage` and `verify`    | —                               | `test`, `test:watch`, `test:coverage`, `test:debug-file`, `verify` |
-| [`pnpm smoke`](#pnpm-smoke)                             | One tiny call to Ollama and to each judge                     | `.env`                          | `ai-sdk:update` (after updating the SDK)                           |
-| [`pnpm bench`](#pnpm-bench)                             | Batch runs: tests × models through the app's API              | the app running                 | `bench:dry-run`, `bench:quick`, `bench:terminal-bench`             |
-| [`pnpm rejudge`](#pnpm-rejudge)                         | Re-judge a session, or repair broken verdicts                 | `.env`                          | —                                                                  |
-| [`pnpm datasets:fetch`](#pnpm-datasetsfetch)            | Download the public benchmark datasets                        | network                         | —                                                                  |
-| [`pnpm tb:verify`](#pnpm-tbverify)                      | Check the Terminal-Bench harness with the reference solutions | Docker                          | —                                                                  |
-| [`pnpm security`](#pnpm-security)                       | All five checks below, one report of every finding            | the tools of each check         | `security:all`                                                     |
-| [`pnpm security:codeql`](#pnpm-securitycodeql)          | CodeQL scan of the sources                                    | CodeQL CLI                      | `security:codeql`                                                  |
-| [`pnpm audit --prod`](#pnpm-audit---prod)               | Known vulnerabilities in the production dependencies          | network                         | `security:audit`                                                   |
-| [`docker scout cves`](#docker-scout)                    | CVEs in the Docker image: OS packages, Node, npm packages     | Docker, the image built         | `security:scout`                                                   |
-| [`pnpm security:secrets`](#pnpm-securitysecrets)        | gitleaks on the whole history, the working tree and the image | gitleaks (Docker for the image) | `security:secrets`                                                 |
-| [`pnpm security:semgrep`](#pnpm-securitysemgrep)        | Semgrep registry rulesets on the sources                      | Docker                          | `security:semgrep`                                                 |
-| [`build-doc2md-refs.mts`](#reference-data-builders)     | Rebuild the doc-to-markdown reference Markdown                | `.env` (PDF only)               | —                                                                  |
-| [`render-pdf-pages.mjs`](#reference-data-builders)      | Render PDF pages to the image-recognition fixtures            | —                               | —                                                                  |
-| [`judge-image-experiment.mts`](#judge-image-experiment) | One-off judge calibration experiment                          | `.env`                          | —                                                                  |
+| Command                                                 | What it does                                                  | Needs                   | VS Code (Run and Debug)                                            |
+| ------------------------------------------------------- | ------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------ |
+| [`pnpm test`](#pnpm-test)                               | The test suite (Vitest), with `test:coverage` and `verify`    | —                       | `test`, `test:watch`, `test:coverage`, `test:debug-file`, `verify` |
+| [`pnpm smoke`](#pnpm-smoke)                             | One tiny call to Ollama and to each judge                     | `.env`                  | `ai-sdk:update` (after updating the SDK)                           |
+| [`pnpm bench`](#pnpm-bench)                             | Batch runs: tests × models through the app's API              | the app running         | `bench:dry-run`, `bench:quick`, `bench:terminal-bench`             |
+| [`pnpm rejudge`](#pnpm-rejudge)                         | Re-judge a session, or repair broken verdicts                 | `.env`                  | —                                                                  |
+| [`pnpm datasets:fetch`](#pnpm-datasetsfetch)            | Download the public benchmark datasets                        | network                 | —                                                                  |
+| [`pnpm tb:verify`](#pnpm-tbverify)                      | Check the Terminal-Bench harness with the reference solutions | Docker                  | —                                                                  |
+| [`pnpm security`](#security-checks-scanboard)           | Five security checks, one report of every finding             | the tools of each check | `security:all`, `security:<check>`                                 |
+| [`build-doc2md-refs.mts`](#reference-data-builders)     | Rebuild the doc-to-markdown reference Markdown                | `.env` (PDF only)       | —                                                                  |
+| [`render-pdf-pages.mjs`](#reference-data-builders)      | Render PDF pages to the image-recognition fixtures            | —                       | —                                                                  |
+| [`judge-image-experiment.mts`](#judge-image-experiment) | One-off judge calibration experiment                          | `.env`                  | —                                                                  |
 
 The Run and Debug list groups its entries as **run** (`dev`, `start`, `docker:run`), **bench**, **security** and
 **test**.
@@ -31,7 +26,7 @@ The Run and Debug list groups its entries as **run** (`dev`, `start`, `docker:ru
 **Environment.** `smoke` and `rejudge` load `.env` themselves (`tsx --env-file=.env`). The scripts run with
 `pnpm tsx …` need it passed explicitly, as shown below. Scripts that import app code reading the database also need
 `--conditions=react-server`, as the app's modules are server-only. `bench` reads no secrets: the app it talks to
-holds them. `security:semgrep` reads only `SEMGREP_APP_TOKEN` from `.env`, itself.
+holds them. `pnpm security` (scanboard) reads only `SEMGREP_APP_TOKEN` from `.env`, itself.
 
 Everything a script writes goes under `.data/` (git-ignored), except the fixture builders, which write into
 `fixtures/` on purpose.
@@ -162,11 +157,6 @@ pnpm verify                        # typecheck + lint + tests: before a commit, 
   A component test opts into the browser environment with `// @vitest-environment jsdom` as its first line; every
   other test runs in Node. The other pages (dashboard, leaderboards, comparison) are mostly display over the tested
   queries, and are not covered by component tests.
-
-- **`pnpm security`'s findings** (`test/scripts/`), on trimmed copies of real CodeQL, Semgrep, gitleaks, pnpm audit
-  and Docker Scout output: the conversion, IDs that survive code moving, suppressions (a reason required, expiry, a secret
-  to rotate never suppressed), the priority order, and that no secret value can reach a finding. Coverage counts
-  `src/` only, so these don't change it.
 
 **Known failures** are written as `it.fails(…)`: the suite stays green while the bug exists, and that test turns red
 once the bug is fixed, as a reminder to make it a plain `it(…)`. None at the moment.
@@ -318,366 +308,49 @@ pnpm tb:verify fix-git       # specific tasks
 
 See [Coding test (Terminal-Bench)](../README.md#coding-test-terminal-bench).
 
-## Security checks
+## Security checks (scanboard)
 
-Five checks, each looking at something the others don't. None runs in the pre-commit hook. That hook only scans
-the staged changes for secrets and lints them (see
+Five checks, one report of every open finding, most urgent first, with its fix:
+[scanboard](https://github.com/massimodipaolo/scanboard), a dev dependency (`@massimo.dipaolo/scanboard`). Its
+README explains each check, the report, the finding IDs and every setting; this section covers what's specific to
+this project.
+
+| Check     | Tool         | Looks at                         | Finds                                                                            |
+| --------- | ------------ | -------------------------------- | -------------------------------------------------------------------------------- |
+| `audit`   | pnpm audit   | `pnpm-lock.yaml`                 | published advisories for the dependencies, production and dev told apart         |
+| `scout`   | Docker Scout | the built image                  | CVEs in Alpine packages, Node itself and every npm package in the image          |
+| `secrets` | gitleaks     | git history, working tree, image | secrets outside `.env`: committed, in build output or logs, baked into the image |
+| `semgrep` | Semgrep      | our sources, Dockerfiles         | insecure patterns and configuration, by the registry rulesets                    |
+| `codeql`  | CodeQL       | our sources                      | vulnerable data flows: injection, unsafe file or network use, …                  |
+
+None runs in the pre-commit hook, which only scans the staged changes for secrets and lints them (see
 [Secrets and security checks](../README.md#secrets-and-security-checks)).
 
-| Check                                            | Looks at                         | Finds                                                                            | Time        |
-| ------------------------------------------------ | -------------------------------- | -------------------------------------------------------------------------------- | ----------- |
-| [`pnpm security:codeql`](#pnpm-securitycodeql)   | our source code                  | vulnerable patterns: injection, unsafe file or network use, …                    | about 1 min |
-| [`pnpm audit --prod`](#pnpm-audit---prod)        | `pnpm-lock.yaml`                 | published advisories for the npm packages the app depends on                     | seconds     |
-| [`docker scout cves`](#docker-scout)             | the built image                  | CVEs in Alpine packages, Node itself and every npm package in the image          | 1–2 min     |
-| [`pnpm security:secrets`](#pnpm-securitysecrets) | git history, working tree, image | secrets outside `.env`: committed, in build output or logs, baked into the image | about 1 min |
-| [`pnpm security:semgrep`](#pnpm-securitysemgrep) | our source code, Dockerfiles     | insecure patterns and configuration, by Semgrep's registry rules                 | about 4 min |
-
-The audit and Scout overlap on npm packages but aren't redundant. The audit reads the lockfile, so it also covers
-packages that never reach the image. Scout reads the image, so it also covers the OS, Node and whatever the base image
-brings.
-
-Semgrep and CodeQL both read our code, with different engines and rules. CodeQL follows data from where it enters to
-where it's used. Semgrep matches patterns, faster, and also covers files CodeQL doesn't analyze (Dockerfiles,
-`.nvmrc`).
-
-## `pnpm security`
-
-All five checks in one run, and **one report** of what they found: `.data/security/report.md` to read,
-`.data/security/findings.json` for scripts and the `security-fix` skill.
-
 ```bash
-pnpm security                  # audit, scout, secrets, semgrep, codeql, in parallel
+pnpm security                  # every check, in parallel (about 6 minutes, Semgrep's)
 pnpm security --build          # rebuild the Docker image first: scout and the image secret scan read it
-pnpm security audit scout      # some checks only (seconds); the others keep their last result in the report
+pnpm security audit scout      # some checks; the others keep their last result in the report
 pnpm security --report-only    # run nothing: rebuild the report (after editing security-suppressions.json)
-pnpm security --help
+pnpm security:codeql --help    # one scanner on its own, with its options (also :secrets, :semgrep)
+pnpm exec scanboard doctor     # what each check needs on this machine
 ```
 
-- **Each check runs through its own tool or script**, unchanged: `pnpm audit --json` (with and without `--prod`, to
-  tell production from dev dependencies), `docker scout cves --format sarif`, `scripts/gitleaks.mts`,
-  `scripts/semgrep.mts`, `scripts/codeql.mts --report md,html`. Their own reports stay where they were and are linked
-  from the report.
-- **In parallel.** All the checks start together, except that with `--build` Scout and gitleaks wait for the image
-  (they read it). A full run takes as long as the slowest check, Semgrep: about 6 minutes, image build included. The
-  terminal shows a line when each check starts and ends, and every minute which ones are still running.
-- **Logs:** each check's output goes to `.data/security/logs/<check>.log` (and the build's to `build.log`),
-  overwritten by its next run. When a check fails, the end of its log is printed.
-- **A running check shows in the report:** `report.md` is rewritten when each check starts and ends. The Ran column
-  shows "⏳ running since …" under the previous run, and a line at the top lists what's running. While a check runs,
-  `checks/<check>.running.json` holds the process ID and start time: a marker whose process is gone (a crash, Ctrl+C)
-  is ignored and removed. A check already running in another `pnpm security` is skipped (exit 2) rather than run
-  twice on the same files.
-- **Every check keeps its last result** in `.data/security/checks/<check>.json`. After a fix, re-run only the check
-  that found it: the report still shows the others, with the date and commit they ran on. A ⚠️ marks a check that ran
-  on another state of the code.
-- **A missing prerequisite** skips the check when running everything: no Docker running (scout, semgrep), image not built,
-  no CodeQL CLI. Naming the check makes it an error instead.
-- **One shape for every finding:**
-  - severity: critical / high / medium / low / note, with the tool's 0–10 score when it has one;
-  - area: `app`, `prod-dependency`, `image`, `git-history`, `config`, `scripts`, `dev-dependency`, `tests`;
-  - location, with a link to the file and line when it's in the working tree;
-  - a suggested fix;
-  - for packages: the fixed version, and the direct dependency that pulls the package in.
-
-  Open findings are listed most urgent first: by severity, then by area in the order above (what the running app
-  exposes before dev tooling), then by score.
-
-- **Stable IDs** such as `codeql-1a2b3c4d` or `scout-69d2405a`. Each is a hash of what identifies the finding:
-  - CodeQL: the rule, the file and its fingerprint of the line content, so the ID survives code moving around;
-  - pnpm audit: the advisory and the package;
-  - Scout: the CVE and the package;
-  - gitleaks: its fingerprint;
-  - Semgrep: the rule, the file and the matched code, so the ID survives code moving around (and stays the same with
-    or without a token).
-
-  Suppressions and commit messages refer to the ID.
-
-- **Secrets:** a finding never contains a secret value: only the rule, the place and gitleaks' fingerprint. An own
-  secret (a `.env` value) found in the history or the image is marked **rotate**. Deleting the copy doesn't undo the
-  exposure, so the key's owner must revoke and replace it. Such a finding can't be suppressed.
-
-**Suppressions** (`security-suppressions.json`, committed): a finding accepted on purpose, with the reason. For
-example, a CodeQL alert on a dev-only script, or a CVE in an image package the app never calls:
-
-```json
-{
-  "suppressions": [
-    {
-      "id": "codeql-1a2b3c4d",
-      "reason": "Reads a URL from our own config file, never user input; the CLI runs only on a developer machine.",
-      "expires": "2027-03-01"
-    }
-  ]
-}
-```
-
-- **Required:** `reason`, at least a sentence (20 characters). An entry without one is ignored and listed in the
-  report.
-- **Optional:** `expires` (YYYY-MM-DD). After that date the finding is open again, so the decision gets reviewed.
-- **Cleanup:** an entry that matches no current finding (the finding is fixed, or the code changed) is listed so it
-  can be removed.
-- **gitleaks:** a false positive can still go in `.gitleaksignore`, as before, which keeps it out of the gitleaks
-  report too.
-
-**Exit code:** 0 no open findings · 1 open findings · 2 a check that was asked for failed or was already running,
-`--build` failed, or a usage error.
-
-**VS Code:** every security entry runs `pnpm security`, so each one updates the report:
-
-| Entry              | Runs                                                    | When                          |
-| ------------------ | ------------------------------------------------------- | ----------------------------- |
-| `security:all`     | `pnpm security --build`                                 | before a push or pull request |
-| `security:<check>` | `pnpm security <check>` (scout: then `recommendations`) | after fixing what it found    |
-
-`security:scout` and `security:secrets` scan the image as it is: `security:all` rebuilds it
-first.
-
-## `pnpm security:codeql`
-
-Runs the JavaScript/TypeScript `security-extended` CodeQL queries locally, the same suite GitHub runs on every pull
-request. About a minute, database rebuild included: too long for the pre-commit hook.
-
-**Install the CLI in a folder of its own**, e.g. `%LOCALAPPDATA%\codeql-home\codeql\` (unzip
-[codeql-cli-binaries](https://github.com/github/codeql-cli-binaries) into `codeql-home`). On every command that
-resolves query packs, CodeQL searches all the folders next to its own, recursively. Unzipped straight into
-`%LOCALAPPDATA%\codeql`, that meant walking Temp, caches and the pnpm store each time: a scan took 28 minutes instead
-of 1. The script warns when the CLI's folder has neighbours.
-
-```bash
-pnpm security:codeql                    # build the database if the sources changed, then analyze
-pnpm security:codeql --rebuild          # always rebuild the database
-pnpm security:codeql --report md,html   # also write a readable report (md, html, or both)
-pnpm security:codeql --report-only      # no scan: rewrite the reports from the last results.sarif
-pnpm security:codeql --update-queries   # get the latest query pack first
-pnpm security:codeql --help
-```
-
-| Option             | Meaning                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| `--rebuild`        | Always rebuild the database (default: only when the sources changed)                                   |
-| `--update-queries` | Download the latest query pack now (default: every 14 days, or when none is installed)                 |
-| `--report <fmt>`   | Also write `results.md` and/or `results.html`: `md`, `html`, or `md,html` (the option can be repeated) |
-| `--report-only`    | Skip the scan and rewrite the reports from the last `results.sarif`. Formats default to `md,html`      |
-
-An unknown format, an unknown option, or `--report-only` together with `--rebuild` or `--update-queries` is an error (exit 2) before
-anything runs.
-
-**Steps** (each line is logged with the clock time and the time since start; each step logs its duration):
-
-1. **Locate the CLI:** `$CODEQL`, then `codeql.exe` / `codeql` on the PATH, then
-   `%LOCALAPPDATA%\codeql-home\codeql\codeql.exe`, then `%LOCALAPPDATA%\codeql\codeql.exe` (with a warning: see
-   above).
-2. **Query pack:** `codeql/javascript-queries`, the queries and the library models they use. It isn't a
-   vulnerability feed: CodeQL only reads our code (pnpm audit, Scout and Semgrep bring the current advisories). The
-   installed pack is used as is, and the latest is downloaded every 14 days (`query-pack.json` records the last
-   check), when none is installed, or with `--update-queries`: a few seconds. A failed download (offline) keeps the
-   installed pack and tries again on the next scan. The security report shows the pack version and when it was last
-   checked, with a ⚠️ after 14 days.
-3. **Build the database.** CodeQL can't update a JavaScript database incrementally, so a change means a full
-   rebuild. The script hashes the files git sees (tracked plus untracked, not ignored), the CLI and the extractor
-   config. If the database exists and the hash matches the last build's, it reuses the database. A change to a
-   git-ignored file that CodeQL still extracts isn't detected: use `--rebuild` then.
-4. **Analyze:** runs the query suite. The SARIF includes the code around
-   each location and each rule's help text, for the reports.
-5. **Read the results:** findings are sorted by severity, using GitHub's buckets on the rule's security-severity score
-   (critical ≥ 9, high ≥ 7, medium ≥ 4, low).
-6. **Write the reports** (only with `--report`).
-
-At the end it prints one line per finding (severity, rule, `file:line`, message), then the output files: the SARIF
-and Markdown paths, and the HTML report as a `file:///` URL. Ctrl+click one in the VS Code terminal to open it.
-`--report-only` runs steps 5 and 6 only.
-
-**Files** in `.data/codeql/`:
-
-| File              | Content                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| `results.sarif`   | The full results (SARIF 2.1.0 JSON): rules, messages, locations, data flows                                  |
-| `results.md`      | Markdown report (`--report md`)                                                                              |
-| `results.html`    | HTML report, a single file with no external resources; follows the system light/dark theme (`--report html`) |
-| `db/`             | The CodeQL database                                                                                          |
-| `db.fingerprint`  | Hash of the sources the database was built from                                                              |
-| `config.yml`      | Extractor config: skips `node_modules`, `.next`, `.data`                                                     |
-| `query-pack.json` | The query pack version, and when the script last downloaded the latest                                       |
-| `scan.lock`       | Present while a scan runs; holds its PID                                                                     |
-
-**Reading the reports.** Both reports have the same content:
-
-- a header: scan time, commit (marked when there are uncommitted changes), whether the database was rebuilt or
-  reused, CodeQL version, rules run, files scanned, duration;
-- a summary: counts per severity and per rule;
-- one section per finding:
-  - the rule, its severity score, precision and CWE links;
-  - the location and the message, whose references point to the related lines;
-  - the code around the finding, with the reported lines marked;
-  - the data-flow path from source to sink, when the rule tracks one;
-  - the rule's help, collapsed.
-
-The Markdown report links to the files relative to itself (`#L<line>`): open it in VS Code with the preview
-(Ctrl+Shift+V) and the links jump to the line. The HTML report uses `vscode://file/…` links, which open VS Code at
-the line from the browser.
-
-With `--report-only`, any file that changed after the scan is flagged in the report: its code is read from disk and
-may no longer match the reported lines.
-
-The VS Code **SARIF Viewer** extension (Microsoft) also opens `results.sarif` directly.
-
-**Exit codes:** `0` no findings · `1` findings, or a CodeQL step failed (its own exit code is passed on) · `2` usage
-error, CLI not found, no SARIF for `--report-only`, or another scan holds the lock.
-
-**`Another CodeQL scan is running`:** check whether the PID in `scan.lock` is still alive (`tasklist /FI "PID eq
-<pid>"` on Windows). If it isn't, a scan crashed: delete the file and retry.
-
-**VS Code:** `security:codeql` runs `pnpm security codeql`, which runs this script with `--report md,html` and
-updates the security report.
-
-## `pnpm audit --prod`
-
-Checks the production dependencies in `pnpm-lock.yaml`, direct and nested, against the advisories published for
-npm packages (GitHub's advisory database, through the registry). `--prod` leaves out dev dependencies: build, lint
-and test tools never run in the app.
-
-```bash
-pnpm audit --prod                           # every advisory
-pnpm audit --prod --audit-level high        # only high and critical
-pnpm audit --prod --json                    # machine-readable
-pnpm audit --prod --fix                     # add pnpm overrides that force patched versions
-pnpm audit --prod --fix update              # re-resolve the lockfile to patched versions instead
-pnpm audit --prod --ignore GHSA-xxxx-xxxx-xxxx   # accept one advisory (repeatable)
-```
-
-- **Output:** stdout. A table per advisory: the package, its severity, the vulnerable and patched versions, the
-  dependency path that pulls it in, and a link to the advisory.
-- **Exit code:** non-zero when it finds an advisory at or above `--audit-level` (default: any).
-- **Fixing:**
-  - **Direct dependency:** upgrade it.
-  - **Nested one:** upgrading the direct dependency that pulls it in is the clean fix. `--fix` adds an override to
-    `pnpm-workspace.yaml` instead, which forces that version across the whole tree. Check that the package still
-    works, and remove the override once the direct dependency ships the fix.
-- **VS Code:** `security:audit` runs `pnpm security audit` (production and dev dependencies, told apart in the
-  report).
-
-## `docker scout`
-
-Scans the Docker image built from the [Dockerfile](../Dockerfile) for known CVEs: Alpine packages, the Node binary,
-and every npm package in the image, including the ones the base image brings. It needs Docker Desktop signed in to a
-Docker account.
-
-Scout reads the image as built. After a code, dependency or Dockerfile change, rebuild it first: the `docker:build`
-task in VS Code, or the `docker build` command in the root README's [Docker](../README.md#docker) section.
-
-```bash
-docker scout cves --only-fixed ollama-bench:local             # CVEs that have a fix: the ones you can act on
-docker scout cves ollama-bench:local                          # every CVE, fixed upstream or not
-docker scout cves --locations ollama-bench:local              # with the file path of each package
-docker scout cves --only-severity critical,high ollama-bench:local
-docker scout cves --format markdown --output .data/scout.md ollama-bench:local   # report (also sarif, spdx)
-docker scout recommendations ollama-bench:local               # newer or smaller base images
-```
-
-- **Reading a finding:** `--locations` shows where a package sits in the image:
-  - `/app/node_modules/...`: an app dependency. Fix it as for `pnpm audit`.
-  - `/usr/local/lib/node_modules/...`: tools bundled with the base image (npm, since Node 25).
-    The Dockerfile removes them for this reason.
-  - `pkg:apk/...`: an Alpine package. Fixed by a rebuild once Alpine publishes the patched package.
-- **Rebuild with `--pull`** (the `docker:build` task does): the final stage runs `apk upgrade`, but Docker caches
-  that step until the base image changes. `--pull` fetches the current `node:<major>-alpine`, so a new base image or an
-  Alpine fix reaches the image. A CVE whose fix Alpine hasn't published yet stays listed even with `--only-fixed`
-  until then.
-- **Exit code:** `0` even with findings. Add `--exit-code` to get `2` when there are any.
-- **VS Code:** `security:scout` runs `pnpm security scout` (every CVE, into the security report), then
-  `recommendations`, on the image `docker:build` makes (`<folder>:local`, i.e. `ollama-bench:local`).
-
-## `pnpm security:secrets`
-
-gitleaks on what the two automatic scans don't cover. The pre-commit hook sees only the staged changes, and the
-GitHub workflow only the commits of each push or pull request.
-
-```bash
-pnpm security:secrets                          # all three scans below
-pnpm security:secrets history tree             # some of them
-pnpm security:secrets image --image my-tag     # another local image (default ollama-bench:local)
-pnpm security:secrets --env-file .env.prod     # also look for the values in another env file (repeatable)
-pnpm security:secrets --help
-```
-
-| Scan      | Looks at                                                   | Catches                                                                                                                                                     |
-| --------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `history` | every commit of every branch and tag                       | secrets committed before the hook existed, or with `git commit --no-verify`                                                                                 |
-| `tree`    | the working tree, git-ignored files included               | secrets in build output (`.next`), `.data/` (reports, the CodeQL database), logs, stray files: anything one `git add -f`, paste or upload away from leaking |
-| `image`   | the filesystem of the local Docker image (`docker export`) | a secret baked into the image, e.g. a `.env` that `next build` copied into the standalone output                                                            |
-
-With no scan named, it runs all three, and skips `image` with a note when the image isn't built. Named explicitly,
-a missing image is an error.
-
-**Own secrets.** Besides gitleaks' default rules, every scan searches for the actual values in `.env` and
-`.env.docker`, plus any `--env-file`. These are the variables named like `*KEY*`, `*TOKEN*`, `*SECRET*`,
-`*PASSWORD*` or `*CREDENTIAL*`, 8 characters or longer. So a key is found wherever it was copied, even in a format
-no default rule recognises, such as an `OLLAMA_API_KEY` for a proxy.
-
-- The values reach gitleaks only through the `GITLEAKS_CONFIG_TOML` environment variable of its own process, never a
-  file.
-- Every report and every line of output is redacted.
-- A finding shows the variable's name, never its value.
-
-**What each scan skips** (allowlists; everything else is scanned):
-
-| Skipped                                                                                                                               | Why                                                                         | Scans       |
-| ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------- |
-| the env files themselves                                                                                                              | that's where secrets belong                                                 | tree        |
-| `node_modules/`                                                                                                                       | third-party code, covered by `pnpm audit` and Scout                         | tree, image |
-| Next's per-build keys (`preview-props.json`, `server-reference-manifest.json`, `prerender-manifest.json`, `.rscinfo`, `.previewinfo`) | generated by Next.js for each build, not ours                               | tree, image |
-| `*.js.map`                                                                                                                            | source maps repeat the code next to them, which is scanned                  | tree, image |
-| `.git/`, `.data/datasets/` (and its copy in `.next/standalone/`), `.data/gitleaks/`                                                   | read properly by the history scan / third-party data / this script's output | tree        |
-
-`history` skips nothing: a committed `.env` or build output is a finding. All three scans honour `.gitleaksignore`.
-
-- **Output:** every run, clean or not, writes **`.data/gitleaks/report.md`** with all its scans and prints its path
-  at the end. The report has:
-  - a header: run time, commit, gitleaks version, and the names of the own secrets searched for (never their values);
-  - a summary table: each scan, what it covered, its result and time;
-  - the findings per scan, own secrets first: rule, location (a link to the file and line for `tree`; the commit for
-    `history`; the path inside the image for `image`) and fingerprint;
-  - what to do about them;
-  - what each scan skipped.
-
-  stdout lists the same findings as `[rule] file:line`, each with its fingerprint. `.data/gitleaks/<scan>.json` keeps
-  gitleaks' raw, redacted report per scan.
-
-- **Acting on a finding:**
-  - **`OWN SECRET`:** a real key outside its env file. Remove that copy. If it was committed, pushed, or shipped in an
-    image, rotate the key: removing it doesn't undo the exposure.
-  - **Any other finding:** check it. A false positive goes in `.gitleaksignore`, one fingerprint per line.
-- **Exit codes:** `0` clean · `1` findings · `2` usage error, gitleaks not installed, a gitleaks error, or the image
-  missing when `image` was named.
-- **The image scan** exports the filesystem of a container created from the image (never started) to
-  `.data/gitleaks/image.tar`, about 1 GB, scans it and deletes it. The image is scanned as built, so rebuild it first.
-- **VS Code:** `security:secrets` runs `pnpm security secrets`: all three scans, on the image `docker:build` makes
-  (`ollama-bench:local`), into the security report.
-
-## `pnpm security:semgrep`
-
-Semgrep's registry rulesets on the sources, in Docker (`semgrep/semgrep`, pulled on each run): no local install.
-
-```bash
-pnpm security:semgrep                          # p/default, p/security-audit, p/owasp-top-ten, p/dockerfile
-pnpm security:semgrep --config p/javascript    # other rulesets instead (repeatable)
-pnpm security:semgrep --help
-```
-
-- **What it scans:** the files git tracks or would track, so no `.env`, `node_modules`, `.next`, or `.data` beyond the
-  versioned samples. Semgrep's default ignore list also skips `test/`. The sources are mounted read-only.
-- **`SEMGREP_APP_TOKEN`** (optional, in `.env` or the environment; see `.env.example`): signs in to Semgrep, which
-  also runs the rules your account has access to. `semgrep scan` uploads no code or results either way, and usage
-  metrics are off. The token reaches the container by name (`-e SEMGREP_APP_TOKEN`), never on a command line.
-- **Files** in `.data/semgrep/`:
-  - `results.json`: the findings, for `pnpm security`. It holds a hash of the matched code, never the code: a
-    secrets rule's match would be the secret.
-  - `semgrep.json`: Semgrep's own JSON.
-  - `results.sarif`: for a SARIF viewer (e.g. the SARIF Viewer extension), with the matched code.
-- **False positives:** suppress the ID in `security-suppressions.json` with a reason. Not with a `nosemgrep`
-  comment: that hides the finding without saying why.
-- **Exit codes:** `0` clean · `1` findings · `2` usage error or Docker not running · `3` Semgrep failed.
-- **VS Code:** `security:semgrep` runs `pnpm security semgrep`, into the security report.
+- **Report:** `.data/security/report.md` (and `findings.json`), each check's output in `.data/security/logs/`, the
+  scanners' own reports in `.data/codeql/`, `.data/gitleaks/`, `.data/semgrep/`.
+- **Settings:** `scanboard.config.json`. Here: the data folder is `.data` (the project's usual one), and the working
+  tree secret scan skips the downloaded datasets and the copy `next build` traces into `.next/standalone`. Every
+  other setting is scanboard's default: areas `src/` (app), `scripts/`, `test/`; own secrets read from `.env` and
+  `.env.docker`; the image `ollama-bench:local`, built from the `Dockerfile`.
+- **Suppressions:** `security-suppressions.json`, each with its reason; a gitleaks false positive can also go in
+  `.gitleaksignore`.
+- **VS Code:** `security:all` (`pnpm security --build`, before a push or a pull request) and one entry per check
+  (`pnpm security <check>`; Scout then also prints the base image recommendations). Each updates the one report.
+- **Fixing findings:** the `scanboard-fix` skill (Claude Code), declared as a plugin in `.claude/settings.json`.
+  Install it once per machine: `claude plugin install scanboard@scanboard --scope project`. Then `/scanboard-fix`,
+  optionally with finding IDs, a check name or a minimum severity.
+- **CodeQL:** install the CLI in a folder of its own (e.g. `%LOCALAPPDATA%\codeql-home\codeql`): in a crowded
+  folder such as `%LOCALAPPDATA%` itself, a 1-minute scan takes half an hour. `doctor` warns about it.
+- **Updates:** Renovate opens a pull request for each new scanboard version (`renovate.json`).
 
 ## Reference data builders
 

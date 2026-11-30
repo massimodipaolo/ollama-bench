@@ -19,10 +19,10 @@
     "bench": "tsx scripts/bench.mts",
     "datasets:fetch": "tsx scripts/datasets/fetch.mts",
     "tb:verify": "tsx scripts/tb-verify.mts",
-    "security": "tsx scripts/security.mts",
-    "security:codeql": "tsx scripts/codeql.mts",
-    "security:secrets": "tsx scripts/gitleaks.mts",
-    "security:semgrep": "tsx scripts/semgrep.mts",
+    "security": "scanboard",
+    "security:codeql": "scanboard tool codeql",
+    "security:secrets": "scanboard tool gitleaks",
+    "security:semgrep": "scanboard tool semgrep",
     "prepare": "git config core.hooksPath .githooks || echo prepare: not a git checkout, hooks not installed"
   },
   "dependencies": {
@@ -56,6 +56,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@massimo.dipaolo/scanboard": "^0.1.0",
     "@napi-rs/canvas": "^1.2.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@testing-library/dom": "10.4.2",

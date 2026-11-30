@@ -1,0 +1,13 @@
+{
+  "enabledPlugins": {
+    "scanboard@scanboard": true
+  },
+  "extraKnownMarketplaces": {
+    "scanboard": {
+      "source": {
+        "source": "github",
+        "repo": "massimodipaolo/scanboard"
+      }
+    }
+  }
+}
