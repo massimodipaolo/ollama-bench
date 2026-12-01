@@ -125,17 +125,21 @@ if (want('docx')) {
       .replace(/&quot;/g, '"')
       .replace(/&#39;/g, "'")
       .replace(/&amp;/g, '&');
+  // until nothing changes: one pass turns "<scr<b>ipt>" into "<script>"
+  const stripTags = (s: string) => {
+    let previous;
+    do {
+      previous = s;
+      s = s.replace(/<[^>]+>/g, '');
+    } while (s !== previous);
+    return s;
+  };
   const tables: string[] = [];
   // a cell's lines are joined with CELL_BREAK, not a literal <br>: gfmTable's cell() escapes < and >
   html = html.replace(/<table>([\s\S]*?)<\/table>/g, (_m, inner: string) => {
     const rows = [...inner.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) =>
       [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) =>
-        decode(
-          c[1]
-            .replace(/<\/p>\s*<p>/g, '<br>')
-            .replace(/<br\s*\/?>/g, '\u0000')
-            .replace(/<[^>]+>/g, ''),
-        )
+        decode(stripTags(c[1].replace(/<\/p>\s*<p>/g, '<br>').replace(/<br\s*\/?>/g, '\u0000')))
           .split('\u0000')
           .map((x) => x.replace(/\s+/g, ' ').trim())
           .filter(Boolean)
