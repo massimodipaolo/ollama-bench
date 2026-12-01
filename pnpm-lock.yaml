@@ -256,9 +256,6 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@massimo.dipaolo/scanboard':
-        specifier: ^0.2.0
-        version: 0.2.0
       '@napi-rs/canvas':
         specifier: ^1.2.1
         version: 1.2.1
@@ -295,6 +292,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: 5.1.2
         version: 5.1.2(vitest@5.1.2)
+      '@websolutespa/scanboard':
+        specifier: ^0.3.0
+        version: 0.3.0
       drizzle-kit:
         specifier: 0.31.11
         version: 0.31.11
@@ -1083,11 +1083,6 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
-
-  '@massimo.dipaolo/scanboard@0.2.0':
-    resolution: {integrity: sha512-oJKKFCLKW8fdzFQc7pXU9hg0A9NUySprrHkEkCyUkjfOkUboIaJwBq7K/s9umXTdSxxllEH/OrgjrK/P+oy4Rw==}
-    engines: {node: '>=22'}
-    hasBin: true
 
   '@mermaid-js/parser@2.0.1':
     resolution: {integrity: sha512-j37dj/h6p6pots1L7pLPPNuABEEu9WP4OYg9pW1g+nYG331j0+3canE9OagtYdytYvdSAMG+2fKU5cxep6LgjA==}
@@ -1890,6 +1885,11 @@ packages:
 
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
+
+  '@websolutespa/scanboard@0.3.0':
+    resolution: {integrity: sha512-7lvfeX+8Ve/7aDta4rrWbSasmHT+pDAzdx5b/mZXF+0Jt10M3OT78aDozaIFoy0tIGeI98w+ZxpUE7rg/CyJXg==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   '@workflow/serde@4.1.0':
     resolution: {integrity: sha512-pav4F2BoirECWR7Nf1TKt+2eETcBj7jj4cBefQ8VXQCA6NPkaKeLfj/zMgi+3zYV5ZIBT4GuUiphsj0/b9hPQQ==}
@@ -5429,8 +5429,6 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@massimo.dipaolo/scanboard@0.2.0': {}
-
   '@mermaid-js/parser@2.0.1':
     dependencies:
       '@chevrotain/types': 13.2.0
@@ -6105,6 +6103,8 @@ snapshots:
       vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
 
   '@vitest/spy@5.1.2': {}
+
+  '@websolutespa/scanboard@0.3.0': {}
 
   '@workflow/serde@4.1.0': {}
 
