@@ -82,6 +82,10 @@ COPY --from=builder --chown=node:node /app/.next/standalone/.next/cache ./.next/
 # there to keep the history between runs
 USER node
 EXPOSE 3000
+# up = the server answers: the favicon is static (no database, no Ollama, no fixture hashing like /api/tests), and
+# 127.0.0.1 because the proxy answers any non-loopback host with 403. No curl/wget needed: Node's own fetch.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/favicon.ico').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 # HOSTNAME=0.0.0.0: all interfaces inside the container, since Docker's port mapping can't reach a loopback-only
 # server. Publish the port on the host's loopback only (-p 127.0.0.1:3300:3000): the app has no authentication.
 CMD ["node", "server.js"]

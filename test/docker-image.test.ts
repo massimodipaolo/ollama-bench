@@ -41,3 +41,22 @@ describe('the Docker image gets no settings at build time', () => {
     expect((config.image?.buildArgs ?? []).some((a) => a.startsWith('--secret='))).toBe(false);
   });
 });
+
+describe('the Docker image reports its health', () => {
+  // the runner: everything after the last FROM
+  const runner = () =>
+    read('Dockerfile')
+      .split(/^FROM /m)
+      .at(-1)!;
+
+  it('the runner stage declares a HEALTHCHECK', () => {
+    expect(runner()).toMatch(/^HEALTHCHECK /m);
+  });
+
+  it("it probes the server on loopback (the proxy answers other hosts with 403) at the app's port", () => {
+    const check = /^HEALTHCHECK [\s\S]*?(?=\n\S)/m.exec(runner())?.[0] ?? '';
+    expect(check).toMatch(/CMD \["node", "-e"/);
+    expect(check).toContain('http://127.0.0.1:');
+    expect(check).toContain('process.env.PORT');
+  });
+});
