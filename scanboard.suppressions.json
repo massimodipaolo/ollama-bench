@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/@massimo.dipaolo/scanboard/suppressions.schema.json",
+  "suppressions": [
+    {
+      "id": "codeql-1c67139d",
+      "reason": "The 'file data' is the reranking test's queries from fixtures/*/cases/<lang>.json, committed in this repository, and the request sends them to the Ollama server the operator configured (ollamaBaseURL): asking that model about them is what the benchmark does. The app runs on the developer's machine and answers only loopback hosts (src/proxy.ts)."
+    },
+    {
+      "id": "codeql-24cbf7ab",
+      "reason": "pnpm bench writes its run report to a path chosen on its own command line (--report, default .data/reports/, git-ignored); the 'network data' is the session ids returned by the app's own API (--url / BENCH_URL, default http://localhost:3000), written as Markdown links into that report. A developer-machine CLI; the response never chooses the path."
+    },
+    {
+      "id": "codeql-382c2928",
+      "reason": "pnpm datasets:fetch exists to download benchmark datasets: the URLs come from the pinned manifests committed in fixtures/<test>/manifest.json (fixed repository and commit), and the files go to a path the script builds under .data/datasets/ (git-ignored), never one taken from the response. Runs only on a developer machine."
+    },
+    {
+      "id": "codeql-cf1e4484",
+      "reason": "The GitHub repository name comes from the web-search test's committed cases (fixtures/web-search/cases/<lang>.json, field live.repo); the request reads that repository's latest public release from api.github.com to check the model's answer. No local or secret data is sent; the app runs on the developer's machine, loopback only."
+    },
+    {
+      "id": "codeql-f372030f",
+      "reason": "The npm package name comes from the web-search test's committed cases (fixtures/web-search/cases/<lang>.json, field live.package); the request reads its latest version from registry.npmjs.org to check the model's answer. No local or secret data is sent; the app runs on the developer's machine, loopback only."
+    },
+    {
+      "id": "codeql-f40edea9",
+      "reason": "The download URL is built from the pinned manifest committed in this repository (fixtures/terminal-bench/manifest.json: repo and commit) for codeload.github.com: fetching that dataset is what pnpm datasets:fetch is for. Runs only on a developer machine."
+    },
+    {
+      "id": "scout-69d2405a",
+      "reason": "musl: fixed in 1.2.6-r6, not yet in Alpine 3.24 (node:26-alpine, 3.24.4, has 1.2.6-r3 as its newest on 2026-12-01). The Dockerfile's runner stage already runs apk upgrade, so the next build picks it up (pnpm security scout --build).",
+      "expires": "2026-12-22"
+    },
+    {
+      "id": "semgrep-286aecd8",
+      "reason": "The Dockerfile names the Node major only (ARG NODE_VERSION=26) on purpose, kept equal to .nvmrc by test/node-version.test.ts: each build with --pull (pnpm security --build pulls too) gets the newest 26.x. The image built on 2026-12-01 runs Node 26.14.0, past the fixed 26.12.1, and Docker Scout checks the image's Node on every scan."
+    },
+    {
+      "id": "semgrep-b12904b4",
+      "reason": ".nvmrc names the Node major only (26) on purpose, kept equal to the Dockerfile by test/node-version.test.ts, so nvm/fnm install the newest 26.x; it is the developer's host runtime, not shipped. The developer machine runs 26.13.1 (2026-12-01), past the fixed 26.12.1."
+    },
+    {
+      "id": "semgrep-c68c0a31",
+      "reason": "docker/duckduckgo is a stdio MCP server: the web-search test starts it with docker run -i for one session and talks to it over stdin/stdout (src/lib/tests/web-search/index.ts). It listens on no port, so a HEALTHCHECK has nothing to probe, and the container ends with the session."
+    }
+  ]
+}
