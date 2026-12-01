@@ -1,5 +1,5 @@
 {
-  "$schema": "./node_modules/@massimo.dipaolo/scanboard/schema.json",
+  "$schema": "./node_modules/@websolutespa/scanboard/config.schema.json",
   "dataDir": ".scanboard",
   "gitleaks": {
     "allowlists": [

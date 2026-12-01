@@ -1,5 +1,5 @@
 {
-  "$schema": "./node_modules/@massimo.dipaolo/scanboard/suppressions.schema.json",
+  "$schema": "./node_modules/@websolutespa/scanboard/suppressions.schema.json",
   "suppressions": [
     {
       "id": "codeql-1c67139d",
