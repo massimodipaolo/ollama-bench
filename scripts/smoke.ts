@@ -27,9 +27,9 @@ async function main() {
           abortSignal: AbortSignal.timeout(90_000),
           prompt: 'Score this answer to "2+2?" from 0 to 10: "4". One sentence rationale.',
         });
-        console.log(`judge ${j.id} (${j.modelId}):`, output, Date.now() - t, 'ms');
+        console.log('judge %s (%s):', j.id, j.modelId, output, Date.now() - t, 'ms');
       } catch (e) {
-        console.log(`judge ${j.id} FAILED:`, (e as Error).message);
+        console.log('judge %s FAILED:', j.id, (e as Error).message);
       }
     }),
   );

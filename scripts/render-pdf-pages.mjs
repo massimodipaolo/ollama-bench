@@ -8,5 +8,5 @@ for (let p = 1; p <= pdf.numPages; p++) {
   const png = await renderPageAsImage(src.slice(), p, { canvasImport: () => import('@napi-rs/canvas'), scale: 1.5 });
   const out = `fixtures/image-recognition/images/i1095a-p${p}.png`;
   fs.writeFileSync(out, Buffer.from(png));
-  console.log(out, png.byteLength);
+  console.log('%s %d', out, png.byteLength);
 }
