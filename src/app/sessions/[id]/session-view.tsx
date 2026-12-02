@@ -17,6 +17,7 @@ import {
   type ViewState,
 } from './session-state';
 import { PromptButton } from './prompt-button';
+import { CaseRankButton, RankBadge, useCaseBoard } from './case-rank';
 import { Markdown } from '@/components/markdown';
 
 /** Raw text / rendered Markdown switch (applies to every model column of a case, so they stay comparable). */
@@ -88,6 +89,10 @@ export function SessionView({ id }: { id: string }) {
       es?.close();
     };
   }, [id, liveKey]);
+
+  // per-case rankings: loaded once the session has finished (and again after a re-judge)
+  const settled = !!state && state.status !== 'running' && state.status !== 'queued';
+  const board = useCaseBoard(id, settled);
 
   // a clock for the live execution times, ticking only while the session runs
   const [now, setNow] = useState(() => Date.now());
@@ -257,6 +262,12 @@ export function SessionView({ id }: { id: string }) {
                   preview={previewCase[cid] ?? previewAll}
                   onChange={(v) => setPreviewCase((p) => ({ ...p, [cid]: v }))}
                 />
+                <CaseRankButton
+                  board={board}
+                  caseId={cid}
+                  title={state.cases.find((c) => c.id === cid)?.title ?? cid}
+                  models={state.runs.map((r) => r.model.name)}
+                />
                 <PromptButton sessionId={id} caseId={cid} />
               </span>
             </h3>
@@ -267,6 +278,7 @@ export function SessionView({ id }: { id: string }) {
                   cell={r.cases[cid]}
                   judgeIds={judgeIds}
                   label={state.runs.length > 1 ? `${r.label} · ${r.model.name}` : undefined}
+                  rank={<RankBadge board={board} caseId={cid} model={r.model.name} />}
                   preview={previewCase[cid] ?? previewAll}
                   onRejudge={running ? undefined : rejudgeOne}
                 />
@@ -296,12 +308,15 @@ function CaseColumn({
   cell,
   judgeIds,
   label,
+  rank,
   onRejudge,
   preview = false,
 }: {
   cell?: CaseCell;
   judgeIds: string[];
   label?: string;
+  /** where the model's best run on this case ranks among every model's (RankBadge) */
+  rank?: React.ReactNode;
   /** render the output as Markdown instead of raw text */
   preview?: boolean;
   onRejudge?: (caseResultId: number, judge: string) => void;
@@ -318,7 +333,12 @@ function CaseColumn({
   const { avg, spread } = judgeSpread(cell, judgeIds);
   return (
     <div className="min-w-0 space-y-3 p-4">
-      {label && <div className="text-xs text-muted">{label}</div>}
+      {(label || rank) && (
+        <div className="flex items-center gap-2 text-xs text-muted">
+          {label}
+          <span className="ml-auto">{rank}</span>
+        </div>
+      )}
       {cell.reasoning && (
         <details className="text-xs text-muted">
           <summary className="cursor-pointer">Reasoning ({cell.metrics.reasoningTokens ?? '?'} tokens)</summary>

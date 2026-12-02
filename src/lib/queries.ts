@@ -1,5 +1,5 @@
 import 'server-only';
-import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb, schema } from '@/db';
 import type { Batch, CaseResult, Judgment, Model, Run, Session } from '@/db/schema';
 import { customCtx, getTest, isEligible, isKnownTest, listTests, sessionVariant, TESTS } from '@/lib/tests/registry';
@@ -7,6 +7,7 @@ import { CAPABILITIES, getCapability } from '@/config/capabilities';
 import { inTier, type Tier } from '@/lib/tiers';
 import { sdkLabel } from '@/lib/versions';
 import { runExecMs, sessionExecMs } from '@/lib/timing';
+import { PASS_SCORE } from '@/components/score';
 
 export interface RunDetail extends Run {
   model: Model;
@@ -312,6 +313,125 @@ export function runRows(filter: { testId?: string; model?: string; includeUnfini
       sdk: session.config.sdk ?? {},
       sdkLabel: sdkLabel(session.config.sdk),
     }));
+}
+
+/** One model (and variant) on one case: its best result over every completed run, and how often it passed. */
+export interface CaseEntry {
+  model: string;
+  provider: string;
+  parameterSize: string | null;
+  variant: string;
+  /** best score of its runs on this case (null: every attempt failed with an error) */
+  best: number | null;
+  /** attempts scoring at least PASS_SCORE, of all attempts (a case that errored is a failed attempt) */
+  passes: number;
+  attempts: number;
+  /** the attempt with the best score: its session, execution time and date */
+  sessionId: string;
+  execMs: number | null;
+  at: number;
+}
+
+export interface CaseBoard {
+  /** what a case is scored by: its judges' average, or the automatic checks (never a mix, as on the test page) */
+  metric: 'judge' | 'auto';
+  /** cases with at least one attempt, in the test's order; entries ranked best first */
+  cases: { id: string; title: string; entries: CaseEntry[] }[];
+}
+
+/**
+ * Per-case leaderboard of a test in one language: every model's best result on each case over all its completed
+ * runs (every suite version, as the leaderboard: case ids are stable), with its pass rate. Ranked by best score, then
+ * pass rate, then more passes, then the faster best attempt. A variant (options, num_ctx) is a separate entry, as on the leaderboard.
+ */
+export function caseLeaderboard(testId: string, lang: string, tier: Tier = 'all'): CaseBoard {
+  const db = getDb();
+  const scope = and(eq(schema.sessions.testId, testId), eq(schema.sessions.lang, lang), eq(schema.runs.status, 'done'));
+  const results = db
+    .select({
+      id: schema.caseResults.id,
+      caseId: schema.caseResults.caseId,
+      autoScore: schema.caseResults.autoScore,
+      execMs: schema.caseResults.execMs,
+      error: schema.caseResults.error,
+      sessionId: schema.sessions.id,
+      config: schema.sessions.config,
+      at: schema.sessions.createdAt,
+      model: schema.models.name,
+      provider: schema.models.provider,
+      parameterSize: schema.models.parameterSize,
+    })
+    .from(schema.caseResults)
+    .innerJoin(schema.runs, eq(schema.caseResults.runId, schema.runs.id))
+    .innerJoin(schema.sessions, eq(schema.runs.sessionId, schema.sessions.id))
+    .innerJoin(schema.models, eq(schema.runs.modelId, schema.models.id))
+    .where(scope)
+    .all()
+    .filter((r) => inTier(r.parameterSize, tier) && !r.error?.startsWith('skipped'));
+  const judged = new Map<number, number[]>();
+  for (const j of db
+    .select({ caseResultId: schema.judgments.caseResultId, score: schema.judgments.score })
+    .from(schema.judgments)
+    .innerJoin(schema.caseResults, eq(schema.judgments.caseResultId, schema.caseResults.id))
+    .innerJoin(schema.runs, eq(schema.caseResults.runId, schema.runs.id))
+    .innerJoin(schema.sessions, eq(schema.runs.sessionId, schema.sessions.id))
+    .where(scope)
+    .all())
+    if (j.score != null) judged.set(j.caseResultId, [...(judged.get(j.caseResultId) ?? []), j.score]);
+
+  const test = TESTS.find((t) => t.id === testId);
+  const metric = test?.judged !== false && results.some((r) => judged.has(r.id)) ? 'judge' : 'auto';
+  const score = (id: number, auto: number | null) => {
+    if (metric === 'auto') return auto;
+    const s = judged.get(id);
+    return s ? s.reduce((a, b) => a + b, 0) / s.length : null;
+  };
+
+  const byCase = new Map<string, Map<string, CaseEntry>>();
+  for (const r of results) {
+    const s = score(r.id, r.autoScore);
+    // an attempt has a score, or failed with an error; an unjudged result doesn't count for the judges
+    if (s == null && !r.error) continue;
+    const variant = sessionVariant(testId, r.config);
+    const entries = byCase.get(r.caseId) ?? new Map<string, CaseEntry>();
+    byCase.set(r.caseId, entries);
+    const key = `${r.provider}|${r.model}|${variant}`;
+    const e = entries.get(key) ?? {
+      model: r.model,
+      provider: r.provider,
+      parameterSize: r.parameterSize,
+      variant,
+      best: null,
+      passes: 0,
+      attempts: 0,
+      sessionId: r.sessionId,
+      execMs: r.execMs,
+      at: r.at,
+    };
+    entries.set(key, e);
+    e.attempts++;
+    if (s != null && s >= PASS_SCORE) e.passes++;
+    const better = s != null && (e.best == null || s > e.best || (s === e.best && (r.execMs ?? Infinity) < (e.execMs ?? Infinity)));
+    if (better) Object.assign(e, { best: s, sessionId: r.sessionId, execMs: r.execMs, at: r.at });
+  }
+
+  const rank = (a: CaseEntry, b: CaseEntry) =>
+    (b.best ?? -1) - (a.best ?? -1) ||
+    b.passes / b.attempts - a.passes / a.attempts ||
+    b.passes - a.passes ||
+    (a.execMs ?? Infinity) - (b.execMs ?? Infinity) ||
+    a.model.localeCompare(b.model);
+  let titles: { id: string; title: string }[] = [];
+  try {
+    titles = test ? test.loadCases(lang).map((c) => ({ id: c.id, title: c.title })) : [];
+  } catch {
+    // a dataset that isn't downloaded: the case ids stand in for titles
+  }
+  const order = [...titles, ...[...byCase.keys()].filter((id) => !titles.some((t) => t.id === id)).map((id) => ({ id, title: id }))];
+  return {
+    metric,
+    cases: order.filter((c) => byCase.has(c.id)).map((c) => ({ ...c, entries: [...byCase.get(c.id)!.values()].sort(rank) })),
+  };
 }
 
 export interface ModelIndexRow {

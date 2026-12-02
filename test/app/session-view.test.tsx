@@ -84,6 +84,28 @@ const detail = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
+const entry = (model: string, best: number, passes: number, attempts: number) => ({
+  model,
+  provider: 'ollama',
+  parameterSize: null,
+  variant: '',
+  best,
+  passes,
+  attempts,
+  sessionId: `best-of-${model}`,
+  execMs: 900,
+  at: T,
+});
+/** /api/sessions/[id]/case-leaderboard: alpha:7b is #2 of 2 on c1, #1 of 1 on c2 */
+const board = () => ({
+  metric: 'judge',
+  variant: '',
+  cases: [
+    { id: 'c1', title: 'Summary', entries: [entry('beta:3b', 9, 2, 2), entry('alpha:7b', 6.5, 0, 3)] },
+    { id: 'c2', title: 'Translation', entries: [entry('alpha:7b', 8, 1, 1)] },
+  ],
+});
+
 let api: { detail: ReturnType<typeof detail> | null; calls: { url: string; init?: RequestInit }[] };
 beforeEach(() => {
   api = { detail: detail(), calls: [] };
@@ -94,6 +116,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       api.calls.push({ url, init });
       if (url.endsWith('/rejudge') || url.endsWith('/cancel')) return Response.json({ ok: true });
+      if (url.endsWith('/case-leaderboard')) return Response.json(board());
       return api.detail ? Response.json(api.detail) : Response.json({ error: 'not found' }, { status: 404 });
     }),
   );
@@ -117,6 +140,16 @@ describe('a finished session', () => {
     expect(screen.getAllByText(/judges disagree/)).toHaveLength(1);
     expect(api.calls[0].url).toBe('/api/sessions/s1');
     expect(FakeEventSource.last).toBeUndefined(); // not live: no event stream
+  });
+
+  it("each case shows where the model's best run ranks, and a Ranking button for the case's full leaderboard", async () => {
+    render(<SessionView id="s1" />);
+    expect(await screen.findByText('#2 of 2')).toBeTruthy();
+    expect(screen.getByText('#1 of 1').title).toMatch(
+      /^alpha:7b's best run on this case ranks #1 of 1 models \(judge average\); it passed 1 of 1 runs/,
+    );
+    expect(screen.getAllByRole('button', { name: 'Ranking' })).toHaveLength(2);
+    expect(api.calls.map((c) => c.url)).toContain('/api/sessions/s1/case-leaderboard');
   });
 
   it('Re-judge posts to the API and reloads the session', async () => {
@@ -157,6 +190,7 @@ describe('a live session', () => {
     api.detail = live();
     render(<SessionView id="s2" />);
     await screen.findByText('running…');
+    expect(api.calls.some((c) => c.url.endsWith('/case-leaderboard'))).toBe(false); // not while it runs
     const es = FakeEventSource.last!;
     expect(es.url).toBe('/api/sessions/s2/events');
 

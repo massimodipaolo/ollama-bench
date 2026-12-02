@@ -2,10 +2,12 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import { leaderboard, runRows } from '@/lib/queries';
+import { caseLeaderboard, leaderboard, runRows } from '@/lib/queries';
 import { getTest, TESTS } from '@/lib/tests/registry';
 import { LANGUAGES } from '@/config/languages';
 import { LeaderboardTable } from '@/components/leaderboard-table';
+import { CaseLeaderboard } from '@/components/case-leaderboard';
+import { caseMetricNote } from '@/components/score';
 import { RunsTable, ExportLinks } from '@/components/runs-table';
 import { SpeedQualityScatter, type SpeedPoint } from '@/components/charts';
 import { TierFilter } from '@/components/tier-filter';
@@ -31,6 +33,7 @@ async function TestView({ params, searchParams }: Pick<PageProps<'/tests/[id]'>,
   const lang = typeof sp.lang === 'string' && langs.some((l) => l.code === sp.lang) ? sp.lang : (langs[0]?.code ?? 'en');
   const rows = all.filter((r) => r.lang === lang);
   const runs = runRows({ testId: id }).filter((r) => inTier(r.parameterSize, tier));
+  const cases = caseLeaderboard(id, lang, tier);
 
   // speed vs quality. Quality is the judge average; tests without judges (Terminal-Bench's verifier, retrieval
   // metrics) or with no judged run yet use the automatic score. Never a mix: the two aren't the same measure.
@@ -85,6 +88,14 @@ async function TestView({ params, searchParams }: Pick<PageProps<'/tests/[id]'>,
       <section className="rounded-lg border border-line bg-panel">
         <h2 className="border-b border-line px-4 py-3 font-semibold">Leaderboard</h2>
         <LeaderboardTable rows={rows} />
+      </section>
+
+      <section className="rounded-lg border border-line bg-panel">
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="font-semibold">Per-case leaderboard</h2>
+          <p className="text-xs text-muted">{caseMetricNote(cases.metric)} Click a case for its full ranking.</p>
+        </div>
+        <CaseLeaderboard board={cases} />
       </section>
 
       <section className="rounded-lg border border-line bg-panel p-4">
