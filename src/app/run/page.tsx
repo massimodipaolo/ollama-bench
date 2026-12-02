@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { RunForm } from './run-form';
 import { ActiveRuns } from './active-runs';
 import { HostMemory } from './host-memory';
+import { RecentRuns } from './recent-runs';
 
 export default function RunPage() {
   return (
@@ -17,6 +18,9 @@ export default function RunPage() {
       <HostMemory />
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
         <RunForm />
+      </Suspense>
+      <Suspense fallback={<p className="text-muted">Loading…</p>}>
+        <RecentRuns />
       </Suspense>
     </div>
   );
