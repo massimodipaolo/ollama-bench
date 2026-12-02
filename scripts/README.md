@@ -341,7 +341,9 @@ pnpm exec scanboard doctor     # what each check needs on this machine
 - **Settings:** `scanboard.config.json`. Here: CodeQL also skips `.data/` (datasets, DB backups, reports), and the working
   tree secret scan skips the downloaded datasets and the copy `next build` traces into `.next/standalone`. Every
   other setting is scanboard's default: areas `src/` (app), `scripts/`, `test/`; own secrets read from `.env` and
-  `.env.docker`; the image `ollama-bench:local`, built from the `Dockerfile`.
+  `.env.docker`; the image `ollama-bench:local`, built from the `Dockerfile`. `--build` adds `--no-cache-filter runner`
+  (`image.buildArgs`): the runner stage's `apk upgrade` runs on every build, so Alpine fixes released since the last
+  build reach the image even when the base image hasn't changed (a cached layer would keep the old packages).
 - **Suppressions:** `security-suppressions.json`, each with its reason; a gitleaks false positive can also go in
   `.gitleaksignore`.
 - **VS Code:** `security:all` (`pnpm security --build`, before a push or a pull request) and one entry per check

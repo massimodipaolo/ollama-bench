@@ -71,10 +71,12 @@
       // Production image built locally (preLaunchTask of `docker:run`), without any settings: .env.docker is given
       // only at run time (see Dockerfile). No URL is baked in: `docker:run` sets SERVER_URL (port 3300).
       // --pull: always the current node:<major>-alpine (.nvmrc), so security fixes in the base image reach the image (and Scout).
+      // --no-cache-filter runner: the runner stage's `apk upgrade` runs again on every build (a cached layer would keep
+      // the Alpine packages of its first build while the base image is unchanged); deps and builder stay cached.
       "label": "docker:build",
       "type": "process",
       "command": "docker",
-      "args": ["build", "--pull", "-t", "${workspaceFolderBasename}:local", "."],
+      "args": ["build", "--pull", "--no-cache-filter", "runner", "-t", "${workspaceFolderBasename}:local", "."],
       "dependsOn": ["docker:stop"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
       "problemMatcher": []

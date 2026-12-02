@@ -67,7 +67,7 @@ machine. In VS Code, **`docker:run`** (Run and Debug) builds the image (`docker:
 http://localhost:3300. On the command line:
 
 ```bash
-docker build --pull -t ollama-bench:local .
+docker build --pull --no-cache-filter runner -t ollama-bench:local .
 docker run --rm --name ollama-bench-local --hostname ollama-bench-local -p 127.0.0.1:3300:3000 \
   --add-host=host.docker.internal:host-gateway -v "$PWD/.env.docker:/app/.env:ro" ollama-bench:local
 ```

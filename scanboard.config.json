@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/@websolutespa/scanboard/config.schema.json",
   "dataDir": ".scanboard",
+  "image": {
+    "buildArgs": ["--no-cache-filter", "runner"]
+  },
   "gitleaks": {
     "allowlists": [
       {
