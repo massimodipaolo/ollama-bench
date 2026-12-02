@@ -4,6 +4,7 @@ import { connection } from 'next/server';
 import { modelIndex } from '@/lib/queries';
 import { modelHref } from '@/components/leaderboard-table';
 import { ExportLinks } from '@/components/runs-table';
+import { ImportCsvButton } from '@/components/import-csv-button';
 import { TierFilter } from '@/components/tier-filter';
 import { inTier, parseTier, type Tier } from '@/lib/tiers';
 import { listOllamaModels } from '@/lib/ollama';
@@ -24,6 +25,7 @@ export default function ModelsPage({ searchParams }: PageProps<'/models'>) {
         <span className="ml-auto flex flex-wrap items-center justify-end gap-3">
           <RefreshModelsButton />
           <ExportLinks query="" />
+          <ImportCsvButton />
         </span>
       </div>
       <Suspense fallback={<p className="text-muted">Loading…</p>}>

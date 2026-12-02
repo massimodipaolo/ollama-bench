@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
   // loaded natively by Node (not bundled): the server-side Mermaid check shims Mermaid's own DOMPurify instance
   serverExternalPackages: ['mermaid', 'dompurify'],
   partialPrefetching: true,
+  experimental: {
+    // src/proxy.ts runs on every request, so Next buffers each body for it, and silently cuts one past this size
+    // (default 10mb). A cases CSV import (/api/import) carries every model output.
+    proxyClientMaxBodySize: '200mb',
+  },
   headers: async () => [{ source: '/:path*', headers: [{ key: 'Content-Security-Policy', value: CONTENT_SECURITY_POLICY }] }],
   // .next/standalone: a minimal server.js with only the traced node_modules (the Docker image ships this; `next start`
   // still works locally, with a warning). The MCP test's server (scripts/mcp/benchmark-server.mjs) is spawned as its
