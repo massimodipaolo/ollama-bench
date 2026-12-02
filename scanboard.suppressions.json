@@ -26,6 +26,11 @@
       "reason": "The download URL is built from the pinned manifest committed in this repository (fixtures/terminal-bench/manifest.json: repo and commit) for codeload.github.com: fetching that dataset is what pnpm datasets:fetch is for. Runs only on a developer machine."
     },
     {
+      "id": "scout-66948e23",
+      "reason": "busybox: fixed in 1.38.0-r9, not yet in Alpine 3.24 (node:26-alpine, 3.24.4, has 1.37.0-r32 as its newest on 2026-12-02). The Dockerfile's runner stage runs apk upgrade on every build (--no-cache-filter runner), so the next build picks it up (pnpm security scout --build).",
+      "expires": "2026-12-23"
+    },
+    {
       "id": "scout-69d2405a",
       "reason": "musl: fixed in 1.2.6-r6, not yet in Alpine 3.24 (node:26-alpine, 3.24.4, has 1.2.6-r3 as its newest on 2026-12-01). The Dockerfile's runner stage already runs apk upgrade, so the next build picks it up (pnpm security scout --build).",
       "expires": "2026-12-22"
