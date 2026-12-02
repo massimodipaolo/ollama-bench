@@ -179,13 +179,8 @@ describe('compareModels', () => {
     expect(text.a).toMatchObject({ score: 7.5, ranked: true });
   });
 
-  it('history: every run of either model per test, language and variant, shared tests first', async () => {
-    const cmp = (await compareModels('xmodel:8b', 'ymodel:8b', 'en'))!;
-    expect(cmp.history[0]).toMatchObject({ key: 'text-generation|en|' });
-    expect(cmp.history[0].a.map((p) => p.score)).toEqual([8, 9.5]);
-    expect(cmp.history[0].b.map((p) => p.score)).toEqual([9]);
-    expect(cmp.history.map((h) => h.key)).toContain('text-generation|it|');
-    expect(cmp.commonCapabilities).toEqual(['completion']);
+  it('the Ollama capabilities both models have', async () => {
+    expect((await compareModels('xmodel:8b', 'ymodel:8b', 'en'))!.commonCapabilities).toEqual(['completion']);
   });
 
   it('null for a model never benchmarked', async () => {

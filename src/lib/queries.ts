@@ -811,14 +811,6 @@ export function activeSessions(): ActiveSession[] {
 
 // ---------- compare two models ----------
 
-export interface ComparePoint {
-  t: number;
-  score: number | null;
-  judgeAvg: number | null;
-  autoScore: number | null;
-  digest: string;
-  sessionId: string;
-}
 export interface CompareSide<T> {
   a: T | undefined;
   b: T | undefined;
@@ -845,8 +837,6 @@ export interface ModelComparison {
   capabilities: ({ id: string; label: string; speed: CompareSide<SpeedCell> } & CompareSide<OverviewCell>)[];
   /** latest current-suite, default-variant score per test (as in the capability tables), and that run's speed */
   tests: ({ id: string; name: string; speed: CompareSide<SpeedCell> } & CompareSide<CapabilityCell>)[];
-  /** every run of either model, per (test, language, variant) */
-  history: ({ key: string; testId: string; testName: string; lang: string; variant: string } & { a: ComparePoint[]; b: ComparePoint[] })[];
 }
 
 /**
@@ -888,9 +878,6 @@ export async function compareModels(aName: string, bName: string, lang: string):
   const a = index.find((m) => m.name === aName);
   const b = index.find((m) => m.name === bName);
   if (!a || !b) return null;
-  const summaries = await listTests();
-  const testName = (id: string) => summaries.find((t) => t.id === id)?.name ?? id;
-
   const overview = await capabilityOverview(lang);
   const boards = new Map<string, CapabilityBoard | null>();
   for (const c of CAPABILITIES) boards.set(c.id, await capabilityBoard(c.id, lang));
@@ -935,38 +922,127 @@ export async function compareModels(aName: string, bName: string, lang: string):
     speed: { a: capSpeed(c.id, aName), b: capSpeed(c.id, bName) },
   }));
 
-  const point = (r: RunRow): ComparePoint => ({
-    t: r.date,
-    score: r.judgeAvg ?? r.autoScore,
-    judgeAvg: r.judgeAvg,
-    autoScore: r.autoScore,
-    digest: r.digest.slice(0, 8),
-    sessionId: r.sessionId,
-  });
-  const groups = new Map<string, ModelComparison['history'][number]>();
-  for (const [side, name] of [
-    ['a', aName],
-    ['b', bName],
-  ] as const) {
-    for (const r of runRows({ model: name })) {
-      if (r.status !== 'done' || r.role !== 'candidate') continue;
-      const key = `${r.testId}|${r.lang}|${r.variant}`;
-      const g = groups.get(key) ?? { key, testId: r.testId, testName: testName(r.testId), lang: r.lang, variant: r.variant, a: [], b: [] };
-      g[side].push(point(r));
-      groups.set(key, g);
-    }
-  }
-  // tests both models ran first, then the rest; alphabetical within
-  const history = [...groups.values()].sort(
-    (x, y) => Number(!!y.a.length && !!y.b.length) - Number(!!x.a.length && !!x.b.length) || x.key.localeCompare(y.key),
-  );
-
   return {
     models: [a, b],
     commonCapabilities: a.capabilities.filter((c) => b.capabilities.includes(c)),
     lang,
     capabilities,
     tests,
-    history,
   };
+}
+
+// ---------- a model against the average of the compatible models ----------
+
+/** An averaged result: the mean over `n` compatible models. */
+export interface PeerAvg {
+  score: number | null;
+  n: number;
+}
+
+export interface PeerComparison {
+  model: ModelIndexRow;
+  lang: string;
+  /** compatible models in the average, over every test shown */
+  peers: number;
+  /** the model's capability score (as on the dashboard) against the average over the same tests */
+  capabilities: {
+    id: string;
+    label: string;
+    a: OverviewCell | undefined;
+    b: (OverviewCell & PeerAvg) | undefined;
+    speed: CompareSide<SpeedCell>;
+  }[];
+  /** the model's result on each test it has run (as in the capability tables) against the average of the others' */
+  tests: {
+    id: string;
+    name: string;
+    a: CapabilityCell | undefined;
+    b: (PeerAvg & { stale: false }) | undefined;
+    speed: CompareSide<SpeedCell>;
+  }[];
+}
+
+/**
+ * A model against the average of the compatible models: on each test, the mean of every other model's result in
+ * the capability tables (a model has one only on tests its capabilities allow, so these are the compatible ones),
+ * current results only, baselines left out; tokens/s and case time averaged the same way. A capability's average
+ * is the mean of its tests' averages over the tests this model has a current result on, so both sides cover the
+ * same tests. Null when the model is unknown.
+ */
+export async function compareWithPeers(name: string, lang: string): Promise<PeerComparison | null> {
+  const model = modelIndex().find((m) => m.name === name);
+  if (!model) return null;
+  const boards = new Map<string, CapabilityBoard | null>();
+  for (const c of CAPABILITIES) boards.set(c.id, await capabilityBoard(c.id, lang));
+
+  const isPeer = (r: CapabilityRow) => r.model !== name && !r.baseline;
+  const caseTimes = avgCaseExecByRun([
+    ...new Set(
+      [...boards.values()].flatMap((bd) =>
+        (bd?.rows ?? [])
+          .filter((r) => r.model === name || isPeer(r))
+          .flatMap((r) => Object.values(r.cells).map((c) => c?.runId))
+          .filter((id): id is number => id != null),
+      ),
+    ),
+  ]);
+  const speedOf = (c: CapabilityCell): SpeedCell => ({
+    tokPerSec: c.tokPerSec,
+    caseMs: caseTimes.get(c.runId)?.ms ?? null,
+    approx: !!caseTimes.get(c.runId)?.approx,
+  });
+  const meanSpeed = (speeds: SpeedCell[]): SpeedCell | undefined => {
+    if (!speeds.length) return undefined;
+    const pick = (k: 'tokPerSec' | 'caseMs') => mean(speeds.map((s) => s[k]).filter((x): x is number => x != null));
+    return { tokPerSec: pick('tokPerSec'), caseMs: pick('caseMs'), approx: speeds.some((s) => s.approx && s.caseMs != null) };
+  };
+
+  const peerNames = new Set<string>();
+  const tests: PeerComparison['tests'] = [];
+  for (const c of CAPABILITIES) {
+    const board = boards.get(c.id);
+    for (const t of board?.tests ?? []) {
+      if (tests.some((x) => x.id === t.id)) continue; // a test can sit in two capabilities (rag)
+      const own = board!.rows.find((r) => r.model === name)?.cells[t.id];
+      if (!own) continue;
+      const peers = board!.rows
+        .filter(isPeer)
+        .map((r) => [r.model, r.cells[t.id]] as const)
+        .filter((x): x is readonly [string, CapabilityCell] => !!x[1] && !x[1].stale);
+      for (const [m] of peers) peerNames.add(m);
+      const scores = peers.map(([, p]) => p.score).filter((x): x is number => x != null);
+      tests.push({
+        id: t.id,
+        name: t.name,
+        a: own,
+        b: peers.length ? { score: mean(scores), n: peers.length, stale: false } : undefined,
+        speed: { a: speedOf(own), b: meanSpeed(peers.map(([, p]) => speedOf(p))) },
+      });
+    }
+  }
+
+  const capabilities: PeerComparison['capabilities'] = CAPABILITIES.map((c) => {
+    const row = boards.get(c.id)?.rows.find((r) => r.model === name);
+    const mine = tests.filter((t) => c.tests.includes(t.id) && t.a && !t.a.stale);
+    const withPeers = mine.filter((t) => t.b?.score != null);
+    const n = new Set(
+      (boards.get(c.id)?.rows ?? [])
+        .filter((r) => isPeer(r) && withPeers.some((t) => r.cells[t.id] && !r.cells[t.id]!.stale))
+        .map((r) => r.model),
+    ).size;
+    return {
+      id: c.id,
+      label: c.label,
+      a: row && { score: row.score, ranked: row.ranked, covered: row.covered, required: row.required },
+      b: withPeers.length
+        ? { score: mean(withPeers.map((t) => t.b!.score!)), ranked: true, covered: withPeers.length, required: withPeers.length, n }
+        : undefined,
+      speed: {
+        a: meanSpeed(mine.map((t) => t.speed.a).filter((s): s is SpeedCell => !!s)),
+        b: meanSpeed(withPeers.map((t) => t.speed.b).filter((s): s is SpeedCell => !!s)),
+      },
+    };
+  });
+
+  return { model, lang, peers: peerNames.size, capabilities, tests };
 }
