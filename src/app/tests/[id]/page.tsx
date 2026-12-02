@@ -108,6 +108,8 @@ async function TestView({ params, searchParams }: Pick<PageProps<'/tests/[id]'>,
         <SpeedQualityScatter
           points={points}
           xLabel={useTok ? 'tokens/s' : 'avg latency (ms)'}
+          xUnit={useTok ? 'tok/s' : 'ms'}
+          lowerIsFaster={!useTok}
           yLabel={useJudge ? 'Judge avg' : 'Auto score'}
         />
       </section>

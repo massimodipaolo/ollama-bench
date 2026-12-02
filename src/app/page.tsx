@@ -202,7 +202,7 @@ function SpeedVsQuality({
           ` Not shown: ${withoutTok} ranked ${withoutTok === 1 ? 'model' : 'models'} with no tokens/s (embedding and reranking models don't generate text).`}
       </p>
       {points.length ? (
-        <SpeedQualityScatter points={points} xLabel="tokens/s" yLabel={yLabel} />
+        <SpeedQualityScatter points={points} xLabel="tokens/s" xUnit="tok/s" yLabel={yLabel} />
       ) : (
         <p className="text-xs text-muted">Tokens/s doesn&apos;t apply to these models.</p>
       )}

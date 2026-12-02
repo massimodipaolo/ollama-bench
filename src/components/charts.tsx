@@ -10,6 +10,8 @@
  * render looks like a config change and re-renders forever. All literals live at module level.
  */
 import { useCallback, useMemo } from 'react';
+import { logTicks, tradeoff } from '@/lib/tradeoff';
+import { Score } from '@/components/score';
 import {
   Bar,
   BarChart,
@@ -44,7 +46,6 @@ function niceMax(max: number) {
   const step = 10 ** Math.floor(Math.log10(v || 1)) / 2;
   return Math.ceil(v / step) * step;
 }
-const X_DOMAIN: [number, (max: number) => number] = [0, niceMax];
 
 /** Scatter tooltip: the model name as title (identity never color-alone), then its two values. */
 function ScatterTip({
@@ -82,57 +83,174 @@ export interface SpeedPoint {
   detail?: string;
 }
 
-/** Speed vs quality: one dot per model (single series → no legend; names as direct labels). */
-export function SpeedQualityScatter({ points, xLabel, yLabel }: { points: SpeedPoint[]; xLabel: string; yLabel: string }) {
-  // labels sit beside their dot (not above: close dots made stacked-above labels collide); the right-most dots put
-  // theirs on the left so they stay inside the plot. Two Scatter elements, same color: still one series.
-  const [leftSide, rightSide] = useMemo(() => {
-    const max = Math.max(...points.map((p) => p.x), 1);
-    return [points.filter((p) => p.x <= max * 0.7), points.filter((p) => p.x > max * 0.7)];
-  }, [points]);
+const FRONTIER_LINE = { stroke: 'var(--series-1)', strokeWidth: 1.5, strokeOpacity: 0.6 };
+const fmtTick = (v: number) => (v >= 1000 ? `${v / 1000}k` : String(v));
+
+/** Another model (not a best trade-off): a small muted dot, named in its tooltip. */
+function MutedDot({ cx, cy }: { cx?: number; cy?: number }) {
+  if (cx == null || cy == null) return null;
+  return <circle cx={cx} cy={cy} r={4} fill="var(--muted)" fillOpacity={0.55} stroke="var(--panel)" strokeWidth={1.5} />;
+}
+const LABEL_NUDGE = 7;
+type LabelProps = { x?: number | string; y?: number | string; width?: number | string; height?: number | string; value?: unknown };
+/** A model's name beside its dot, moved up or down (`nudge`, by name) when another labelled dot is close. */
+function DotLabel({ x, y, width, height, value, side, nudge }: LabelProps & { side: 'left' | 'right'; nudge: Map<string, number> }) {
+  const [cx, cy] = [Number(x ?? 0) + Number(width ?? 0) / 2, Number(y ?? 0) + Number(height ?? 0) / 2];
+  const name = String(value ?? '');
+  return (
+    <text
+      x={side === 'right' ? cx + 10 : cx - 10}
+      y={cy + (nudge.get(name) ?? 0)}
+      textAnchor={side === 'right' ? 'start' : 'end'}
+      dominantBaseline="central"
+      style={LABEL_STYLE}
+    >
+      {name}
+    </text>
+  );
+}
+/** Carries a label only (the dot is drawn by the frontier series). */
+function NoDot() {
+  return <g />;
+}
+
+/**
+ * Speed vs quality, on a log speed axis (most local models sit within a narrow band of tokens/s). The best trade-off
+ * models, which no other model beats on both speed and score, are labelled and joined by a line; every other model
+ * is a small muted dot, named on hover. Below: the best trade-off list, with what each one is the best at.
+ * `lowerIsFaster` when x is a latency rather than a throughput.
+ */
+export function SpeedQualityScatter({
+  points,
+  xLabel,
+  yLabel,
+  lowerIsFaster = false,
+  xUnit = xLabel,
+}: {
+  points: SpeedPoint[];
+  xLabel: string;
+  yLabel: string;
+  lowerIsFaster?: boolean;
+  /** unit after a value in the best trade-off list (default: the axis label) */
+  xUnit?: string;
+}) {
+  const view = useMemo(() => {
+    const placed = points.filter((p) => p.x > 0); // a log axis has no zero
+    const { frontier, others } = tradeoff(placed, lowerIsFaster);
+    const xs = placed.map((p) => p.x);
+    const [lo, hi] = [Math.min(...xs) / 1.4, Math.max(...xs) * 1.4];
+    // labels beside their dot; the right-most dots put theirs on the left so they stay inside the plot
+    const pos = (p: SpeedPoint) => Math.log(p.x / lo) / Math.log(hi / lo); // 0..1 across the plot
+    const right = (p: SpeedPoint) => pos(p) > 0.7;
+    // two labelled dots close together: the higher one's label moves up, the lower one's down, so they don't overlap
+    const nudge = new Map<string, number>();
+    for (const p of frontier)
+      for (const q of frontier)
+        if (p !== q && Math.abs(pos(p) - pos(q)) < 0.15 && Math.abs(p.score - q.score) < 1 && right(p) === right(q))
+          nudge.set(p.model, p.score >= q.score ? -LABEL_NUDGE : LABEL_NUDGE);
+    return {
+      nudge,
+      frontier,
+      others,
+      line: [...frontier].sort((a, b) => a.x - b.x),
+      labelRight: frontier.filter((p) => !right(p)),
+      labelLeft: frontier.filter(right),
+      domain: [lo, hi] as [number, number],
+      ticks: logTicks(lo, hi),
+    };
+  }, [points, lowerIsFaster]);
   const tip = useCallback(
     (props: { active?: boolean; payload?: readonly { payload?: unknown }[] }) => <ScatterTip {...props} xLabel={xLabel} yLabel={yLabel} />,
     [xLabel, yLabel],
   );
+  const labelRight = useCallback((p: LabelProps) => <DotLabel {...p} side="right" nudge={view.nudge} />, [view.nudge]);
+  const labelLeft = useCallback((p: LabelProps) => <DotLabel {...p} side="left" nudge={view.nudge} />, [view.nudge]);
   if (points.length < 2) return <p className="text-xs text-muted">Needs at least two models with scores.</p>;
+  const fmtX = (x: number) => `${x.toLocaleString()} ${xUnit}`;
+  const note = (p: (typeof view.frontier)[number]) =>
+    p.role === 'both'
+      ? 'best score and fastest'
+      : p.role === 'quality'
+        ? 'best score'
+        : p.role === 'speed'
+          ? 'fastest'
+          : `best score at ${lowerIsFaster ? '≤' : '≥'} ${fmtX(p.x)}`;
   return (
-    <div className="h-72 w-full">
-      <ResponsiveContainer>
-        <ScatterChart margin={SCATTER_MARGIN}>
-          <CartesianGrid stroke="var(--grid)" strokeWidth={1} />
-          <XAxis
-            type="number"
-            dataKey="x"
-            name={xLabel}
-            domain={X_DOMAIN}
-            tickCount={6}
-            allowDecimals={false}
-            tick={AXIS_TICK}
-            stroke="var(--axis)"
-            tickLine={false}
-          />
-          <YAxis
-            type="number"
-            dataKey="score"
-            name={yLabel}
-            domain={SCORE_DOMAIN}
-            ticks={SCORE_TICKS_FULL}
-            tick={AXIS_TICK}
-            stroke="var(--axis)"
-            tickLine={false}
-            width={36}
-          />
-          <ZAxis range={DOT_SIZE} />
-          <Tooltip cursor={CURSOR} content={tip} />
-          <Scatter data={leftSide} fill="var(--series-1)" stroke="var(--panel)" strokeWidth={2} isAnimationActive={false}>
-            <LabelList dataKey="model" position="right" offset={10} style={LABEL_STYLE} />
-          </Scatter>
-          <Scatter data={rightSide} fill="var(--series-1)" stroke="var(--panel)" strokeWidth={2} isAnimationActive={false}>
-            <LabelList dataKey="model" position="left" offset={10} style={LABEL_STYLE} />
-          </Scatter>
-        </ScatterChart>
-      </ResponsiveContainer>
-      <p className="-mt-1 text-center text-[11px] text-muted">{xLabel}</p>
+    <div className="space-y-3">
+      <div className="h-80 w-full">
+        <ResponsiveContainer>
+          <ScatterChart margin={SCATTER_MARGIN}>
+            <CartesianGrid stroke="var(--grid)" strokeWidth={1} />
+            <XAxis
+              type="number"
+              dataKey="x"
+              name={xLabel}
+              scale="log"
+              domain={view.domain}
+              ticks={view.ticks}
+              tickFormatter={fmtTick}
+              allowDataOverflow
+              tick={AXIS_TICK}
+              stroke="var(--axis)"
+              tickLine={false}
+            />
+            <YAxis
+              type="number"
+              dataKey="score"
+              name={yLabel}
+              domain={SCORE_DOMAIN}
+              ticks={SCORE_TICKS_FULL}
+              tick={AXIS_TICK}
+              stroke="var(--axis)"
+              tickLine={false}
+              width={36}
+            />
+            <ZAxis range={DOT_SIZE} />
+            <Tooltip cursor={CURSOR} content={tip} />
+            <Scatter data={view.others} shape={MutedDot} isAnimationActive={false} />
+            <Scatter
+              data={view.line}
+              fill="var(--series-1)"
+              stroke="var(--panel)"
+              strokeWidth={2}
+              line={FRONTIER_LINE}
+              lineType="joint"
+              isAnimationActive={false}
+            />
+            <Scatter data={view.labelRight} shape={NoDot} isAnimationActive={false}>
+              <LabelList dataKey="model" content={labelRight} />
+            </Scatter>
+            <Scatter data={view.labelLeft} shape={NoDot} isAnimationActive={false}>
+              <LabelList dataKey="model" content={labelLeft} />
+            </Scatter>
+          </ScatterChart>
+        </ResponsiveContainer>
+        <p className="-mt-1 text-center text-[11px] text-muted">{xLabel} (log scale)</p>
+      </div>
+      <div>
+        <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+          <span className="font-medium text-fg">Best trade-off</span>
+          <span>no other model is both {lowerIsFaster ? 'quicker' : 'faster'} and better</span>
+          <span className="ml-auto flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: 'var(--series-1)' }} /> best trade-off
+            <span className="ml-2 inline-block h-2 w-2 rounded-full bg-muted opacity-60" /> other models (hover for the name)
+          </span>
+        </div>
+        <table className="w-full text-left text-xs">
+          <tbody>
+            {view.frontier.map((p) => (
+              <tr key={p.model} className="border-t border-line">
+                <td className="py-1 pr-3 font-medium">{p.model}</td>
+                <td className="py-1 pr-3 text-right tabular">
+                  <Score value={p.score} />
+                </td>
+                <td className="py-1 pr-3 text-right text-muted tabular">{fmtX(p.x)}</td>
+                <td className="py-1 text-muted">{note(p)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
