@@ -27,7 +27,8 @@ The app is local-only: `pnpm dev` and `pnpm start` bind to loopback, and request
 cross-origin API writes are rejected. Do not expose the app through a LAN address or reverse proxy without adding
 authentication and CSRF protection for that deployment.
 
-`.env` (never committed):
+`.env.local` (never committed; copy `.env.example`). Next loads it for `pnpm dev` and `pnpm build`/`start`, and
+the scripts pass it explicitly; tests never read it (Next skips `.env.local` under `NODE_ENV=test`):
 
 | Var                                             | Purpose                                                             |
 | ----------------------------------------------- | ------------------------------------------------------------------- |
@@ -48,8 +49,9 @@ automatically when the DB opens.
   [gitleaks](https://github.com/gitleaks/gitleaks#installing) finds a secret in the staged changes (shown redacted),
   or when the staged files fail Prettier or ESLint. It needs gitleaks on the PATH. `git commit --no-verify` skips
   it once.
-- **False positives**: add the fingerprint gitleaks prints to `.gitleaksignore`. A real secret belongs in `.env`; if
-  one was committed, rotate it, because removing it from a later commit doesn't remove it from history.
+- **False positives**: add the fingerprint gitleaks prints to `.gitleaksignore`. A real secret belongs in
+  `.env.local`; if one was committed, rotate it, because removing it from a later commit doesn't remove it from
+  history.
 - **GitHub**: the `gitleaks` workflow scans every push and pull request, so a skipped hook is still caught. CodeQL
   (GitHub's default setup) checks every pull request.
 - **Local security checks**, on demand: `pnpm security` runs five checks in parallel (pnpm audit, Docker Scout,
@@ -68,7 +70,7 @@ http://localhost:3300. On the command line:
 
 ```bash
 docker build --pull --no-cache-filter runner -t ollama-bench:local .
-docker run --rm --name ollama-bench-local --hostname ollama-bench-local -p 127.0.0.1:3300:3000 \
+docker run --rm --name ollama-bench --hostname ollama-bench -p 127.0.0.1:3300:3000 \
   --add-host=host.docker.internal:host-gateway -v "$PWD/.env.docker:/app/.env:ro" ollama-bench:local
 ```
 
@@ -106,9 +108,9 @@ docker run --rm --name ollama-bench-local --hostname ollama-bench-local -p 127.0
     secret-scan false positives. (Corepack and yarn too, should a base image bring them back: Node 25+ dropped them.)
 
   Locally, `pnpm start` (`next start`) still works with this config, and prints a warning that standalone output
-  should use `node .next/standalone/server.js`. `pnpm build` deletes the `.env` copies Next puts in the standalone
+  should use `node .next/standalone/server.js`. `pnpm build` deletes the env-file copies Next puts in the standalone
   output (keys don't belong in build output), so that one needs its settings passed:
-  `node --env-file=.env .next/standalone/server.js`.
+  `node --env-file=.env.local .next/standalone/server.js`.
 
 ## How a run works
 
@@ -466,7 +468,8 @@ appear in tests they can't run.
 ## Reference data
 
 - `fixtures/doc-to-markdown/reference/*.md` is the ground truth for conversions. Rebuild the deterministic ones (CSV,
-  XLSX, DOCX) with `pnpm tsx --conditions=react-server --env-file=.env scripts/build-doc2md-refs.mts csv xlsx docx`.
+  XLSX, DOCX) with
+  `pnpm tsx --conditions=react-server --env-file=.env.local scripts/build-doc2md-refs.mts csv xlsx docx`.
   The PDF draft was produced by Claude reading the PDF (`… build-doc2md-refs.mts pdf`) and then reviewed. The image
   reference is hand-written.
 - `fixtures/image-recognition/images/` holds the PDF pages rendered with `node scripts/render-pdf-pages.mjs`.

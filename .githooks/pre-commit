@@ -12,7 +12,7 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 if ! gitleaks git --pre-commit --staged --redact --no-banner --log-level warn --verbose; then
   echo "pre-commit: gitleaks found a secret in the staged changes (above). Remove it from the commit:" >&2
-  echo "  move it to .env (git-ignored), or, if it isn't a secret, add its fingerprint to .gitleaksignore." >&2
+  echo "  move it to .env.local (git-ignored), or, if it isn't a secret, add its fingerprint to .gitleaksignore." >&2
   exit 1
 fi
 

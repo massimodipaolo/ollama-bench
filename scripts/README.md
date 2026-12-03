@@ -7,15 +7,15 @@ work with.
 | Command                                                 | What it does                                                  | Needs                   | VS Code (Run and Debug)                                            |
 | ------------------------------------------------------- | ------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------ |
 | [`pnpm test`](#pnpm-test)                               | The test suite (Vitest), with `test:coverage` and `verify`    | —                       | `test`, `test:watch`, `test:coverage`, `test:debug-file`, `verify` |
-| [`pnpm smoke`](#pnpm-smoke)                             | One tiny call to Ollama and to each judge                     | `.env`                  | `ai-sdk:update` (after updating the SDK)                           |
+| [`pnpm smoke`](#pnpm-smoke)                             | One tiny call to Ollama and to each judge                     | `.env.local`            | `ai-sdk:update` (after updating the SDK)                           |
 | [`pnpm bench`](#pnpm-bench)                             | Batch runs: tests × models through the app's API              | the app running         | `bench:dry-run`, `bench:quick`, `bench:terminal-bench`             |
-| [`pnpm rejudge`](#pnpm-rejudge)                         | Re-judge a session, or repair broken verdicts                 | `.env`                  | —                                                                  |
+| [`pnpm rejudge`](#pnpm-rejudge)                         | Re-judge a session, or repair broken verdicts                 | `.env.local`            | —                                                                  |
 | [`pnpm datasets:fetch`](#pnpm-datasetsfetch)            | Download the public benchmark datasets                        | network                 | —                                                                  |
 | [`pnpm tb:verify`](#pnpm-tbverify)                      | Check the Terminal-Bench harness with the reference solutions | Docker                  | —                                                                  |
 | [`pnpm security`](#security-checks-scanboard)           | Five security checks, one report of every finding             | the tools of each check | `security:all`, `security:<check>`                                 |
-| [`build-doc2md-refs.mts`](#reference-data-builders)     | Rebuild the doc-to-markdown reference Markdown                | `.env` (PDF only)       | —                                                                  |
+| [`build-doc2md-refs.mts`](#reference-data-builders)     | Rebuild the doc-to-markdown reference Markdown                | `.env.local` (PDF only) | —                                                                  |
 | [`render-pdf-pages.mjs`](#reference-data-builders)      | Render PDF pages to the image-recognition fixtures            | —                       | —                                                                  |
-| [`judge-image-experiment.mts`](#judge-image-experiment) | One-off judge calibration experiment                          | `.env`                  | —                                                                  |
+| [`judge-image-experiment.mts`](#judge-image-experiment) | One-off judge calibration experiment                          | `.env.local`            | —                                                                  |
 
 The Run and Debug list groups its entries as **run** (`dev`, `start`, `docker:run`), **bench**, **security** and
 **test**.
@@ -23,10 +23,10 @@ The Run and Debug list groups its entries as **run** (`dev`, `start`, `docker:ru
 `scripts/mcp/benchmark-server.mjs` isn't run by hand: the app starts it for the `mcp` test (see
 [Web search and MCP tests](../README.md#web-search-and-mcp-tests)).
 
-**Environment.** `smoke` and `rejudge` load `.env` themselves (`tsx --env-file=.env`). The scripts run with
+**Environment.** `smoke` and `rejudge` load `.env.local` themselves (`tsx --env-file=.env.local`). The scripts run with
 `pnpm tsx …` need it passed explicitly, as shown below. Scripts that import app code reading the database also need
 `--conditions=react-server`, as the app's modules are server-only. `bench` reads no secrets: the app it talks to
-holds them. `pnpm security` (scanboard) reads only `SEMGREP_APP_TOKEN` from `.env`, itself.
+holds them. `pnpm security` (scanboard) reads only `SEMGREP_APP_TOKEN` from `.env.local`, itself.
 
 Everything a script writes goes under `.data/` (git-ignored), except the fixture builders, which write into
 `fixtures/` on purpose.
@@ -198,7 +198,7 @@ pnpm smoke
 
 - **Output:** stdout only. It prints the Ollama reply, token usage, performance metadata and each judge's answer with
   its latency, or `judge <id> FAILED: …`.
-- A judge without both a key and a model in `.env` is skipped, not reported as failed.
+- A judge without both a key and a model in `.env.local` is skipped, not reported as failed.
 - A judge failure doesn't change the exit code, so read the output.
 
 ## `pnpm bench`
@@ -315,13 +315,13 @@ Five checks, one report of every open finding, most urgent first, with its fix:
 README explains each check, the report, the finding IDs and every setting; this section covers what's specific to
 this project.
 
-| Check     | Tool         | Looks at                         | Finds                                                                            |
-| --------- | ------------ | -------------------------------- | -------------------------------------------------------------------------------- |
-| `audit`   | pnpm audit   | `pnpm-lock.yaml`                 | published advisories for the dependencies, production and dev told apart         |
-| `scout`   | Docker Scout | the built image                  | CVEs in Alpine packages, Node itself and every npm package in the image          |
-| `secrets` | gitleaks     | git history, working tree, image | secrets outside `.env`: committed, in build output or logs, baked into the image |
-| `semgrep` | Semgrep      | our sources, Dockerfiles         | insecure patterns and configuration, by the registry rulesets                    |
-| `codeql`  | CodeQL       | our sources                      | vulnerable data flows: injection, unsafe file or network use, …                  |
+| Check     | Tool         | Looks at                         | Finds                                                                                  |
+| --------- | ------------ | -------------------------------- | -------------------------------------------------------------------------------------- |
+| `audit`   | pnpm audit   | `pnpm-lock.yaml`                 | published advisories for the dependencies, production and dev told apart               |
+| `scout`   | Docker Scout | the built image                  | CVEs in Alpine packages, Node itself and every npm package in the image                |
+| `secrets` | gitleaks     | git history, working tree, image | secrets outside `.env.local`: committed, in build output or logs, baked into the image |
+| `semgrep` | Semgrep      | our sources, Dockerfiles         | insecure patterns and configuration, by the registry rulesets                          |
+| `codeql`  | CodeQL       | our sources                      | vulnerable data flows: injection, unsafe file or network use, …                        |
 
 None runs in the pre-commit hook, which only scans the staged changes for secrets and lints them (see
 [Secrets and security checks](../README.md#secrets-and-security-checks)).
@@ -340,10 +340,11 @@ pnpm exec scanboard doctor     # what each check needs on this machine
   `.scanboard/semgrep/`. All git-ignored, apart from the project's own `.data/`.
 - **Settings:** `scanboard.config.json`. Here: CodeQL also skips `.data/` (datasets, DB backups, reports), and the working
   tree secret scan skips the downloaded datasets and the copy `next build` traces into `.next/standalone`. Every
-  other setting is scanboard's default: areas `src/` (app), `scripts/`, `test/`; own secrets read from `.env` and
-  `.env.docker`; the image `ollama-bench:local`, built from the `Dockerfile`. `--build` adds `--no-cache-filter runner`
-  (`image.buildArgs`): the runner stage's `apk upgrade` runs on every build, so Alpine fixes released since the last
-  build reach the image even when the base image hasn't changed (a cached layer would keep the old packages).
+  other setting is scanboard's default: areas `src/` (app), `scripts/`, `test/`; own secrets read from every root
+  `.env*` file but the example (`.env.local`, `.env.docker`); the image `ollama-bench:local`, built from the
+  `Dockerfile`. `--build` adds `--no-cache-filter runner` (`image.buildArgs`): the runner stage's `apk upgrade` runs
+  on every build, so Alpine fixes released since the last build reach the image even when the base image hasn't
+  changed (a cached layer would keep the old packages).
 - **Suppressions:** `security-suppressions.json`, each with its reason; a gitleaks false positive can also go in
   `.gitleaksignore`.
 - **VS Code:** `security:all` (`pnpm security --build`, before a push or a pull request) and one entry per check
@@ -362,7 +363,7 @@ changes the suite version, which keeps old and new results apart.
 
 ```bash
 # doc-to-markdown references (fixtures/doc-to-markdown/reference/*.md), any of: csv xlsx docx pdf
-pnpm tsx --conditions=react-server --env-file=.env scripts/build-doc2md-refs.mts csv xlsx docx
+pnpm tsx --conditions=react-server --env-file=.env.local scripts/build-doc2md-refs.mts csv xlsx docx
 
 # image-recognition pages (fixtures/image-recognition/images/i1095a-p<n>.png) from .data/files/i1095a.pdf
 node scripts/render-pdf-pages.mjs
@@ -381,7 +382,7 @@ cases depends on them. It found it doesn't (see
 [Re-judging and broken verdicts](../README.md#re-judging-and-broken-verdicts)).
 
 ```bash
-pnpm tsx --conditions=react-server --env-file=.env scripts/judge-image-experiment.mts [reps=4] [variant-filter]
+pnpm tsx --conditions=react-server --env-file=.env.local scripts/judge-image-experiment.mts [reps=4] [variant-filter]
 ```
 
 **Output:** stdout only. It loads `sharp` by its path inside `node_modules/.pnpm`, so it breaks when that version

@@ -147,7 +147,7 @@
     {
       // gitleaks beyond the pre-commit hook: every commit of every branch, the working tree
       // with git-ignored files (.next, .data, logs), and the Docker image's filesystem. Also searches for the values
-      // in .env / .env.docker wherever they were copied. About a minute; the image part needs `docker:build` first.
+      // in .env.local / .env.docker wherever they were copied. About a minute; the image part needs `docker:build` first.
       "name": "security:secrets",
       "type": "node-terminal",
       "request": "launch",
@@ -157,7 +157,7 @@
     },
     {
       // Semgrep in Docker: the p/default, p/security-audit, p/owasp-top-ten and p/dockerfile
-      // rulesets on the files git sees, sources mounted read-only. SEMGREP_APP_TOKEN in .env (optional) signs in for
+      // rulesets on the files git sees, sources mounted read-only. SEMGREP_APP_TOKEN in .env.local (optional) signs in for
       // the rules your account can run; nothing is uploaded. results.sarif in .scanboard/semgrep/ for a SARIF viewer.
       // About 4 minutes.
       "name": "security:semgrep",

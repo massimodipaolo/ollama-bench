@@ -1,5 +1,5 @@
 /* Connectivity smoke test: one Ollama call + one call per judge provider.
-   Run: pnpm tsx --env-file=.env scripts/smoke.ts */
+   Run: pnpm tsx --env-file=.env.local scripts/smoke.ts */
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import { ollama, judges } from '../src/lib/providers';

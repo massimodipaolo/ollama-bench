@@ -4,7 +4,7 @@
  * ANTHROPIC_API_KEY / ANTHROPIC_MODEL). The infographic reference is hand-written. Review the drafts before relying
  * on them: they are the ground truth of the test.
  *
- * Usage: pnpm tsx --conditions=react-server --env-file=.env scripts/build-doc2md-refs.mts [csv|xlsx|docx|pdf]...
+ * Usage: pnpm tsx --conditions=react-server --env-file=.env.local scripts/build-doc2md-refs.mts [csv|xlsx|docx|pdf]...
  */
 import fs from 'node:fs';
 import path from 'node:path';

@@ -1,7 +1,7 @@
 /**
  * Calibration experiment: does the Google judge's flat 7 on image cases depend on image format, size or the
  * position of the image in the message? Judges one stored, known-good answer N times per variant.
- *   pnpm tsx --conditions=react-server --env-file=.env scripts/judge-image-experiment.mts [reps] [variant-name-filter]
+ *   pnpm tsx --conditions=react-server --env-file=.env.local scripts/judge-image-experiment.mts [reps] [variant-name-filter]
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';

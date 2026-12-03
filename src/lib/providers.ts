@@ -37,7 +37,7 @@ export interface Judge {
   providerOptions?: JudgeProviderOptions;
 }
 
-/** Judges configured in .env (a judge without an API key or model is skipped). */
+/** Judges configured in .env.local (a judge without an API key or model is skipped). */
 export function judges(): Judge[] {
   const out: Judge[] = [];
   const { OPENAI_API_KEY, OPENAI_MODEL, GOOGLE_GENERATIVE_AI_API_KEY, GOOGLE_MODEL, ANTHROPIC_API_KEY, ANTHROPIC_MODEL } = process.env;

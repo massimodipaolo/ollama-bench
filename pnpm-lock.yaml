@@ -293,8 +293,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(vitest@5.1.2)
       '@websolutespa/scanboard':
-        specifier: ^0.4.0
-        version: 0.4.0
+        specifier: ^0.7.0
+        version: 0.7.0
       drizzle-kit:
         specifier: 0.31.11
         version: 0.31.11
@@ -1886,8 +1886,8 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@websolutespa/scanboard@0.4.0':
-    resolution: {integrity: sha512-n10wjQvmA4vwKvAiTtCjjInLw6iBkA9Fr+m5+UKSFxN5l9QlZaP4Pagon3WE9afBkfFwsaId1IykODyTL/SRsw==}
+  '@websolutespa/scanboard@0.7.0':
+    resolution: {integrity: sha512-3cwbE550ALX1XlGMdTgA6hKC4GpCPtNOEQkbbgS0yQRQiSGlzrk7uCUuu2/s8plqezQmFORxI6wGlXniU74bVA==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -6104,7 +6104,7 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@websolutespa/scanboard@0.4.0': {}
+  '@websolutespa/scanboard@0.7.0': {}
 
   '@workflow/serde@4.1.0': {}
 
