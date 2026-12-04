@@ -8,7 +8,7 @@ import { LANGUAGES } from '@/config/languages';
 import { LeaderboardTable } from '@/components/leaderboard-table';
 import { CaseLeaderboard } from '@/components/case-leaderboard';
 import { caseMetricNote } from '@/components/score';
-import { RunsTable, ExportLinks } from '@/components/runs-table';
+import { RunsTable, ExportLink } from '@/components/runs-table';
 import { SpeedQualityScatter, type SpeedPoint } from '@/components/charts';
 import { TierFilter } from '@/components/tier-filter';
 import { inTier, parseTier } from '@/lib/tiers';
@@ -61,7 +61,7 @@ async function TestView({ params, searchParams }: Pick<PageProps<'/tests/[id]'>,
           <p className="text-muted">{test.description}</p>
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <ExportLinks query={`testId=${id}`} />
+          <ExportLink query={`testId=${id}`} />
           <Link href={`/run?test=${id}`} className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg">
             Run
           </Link>

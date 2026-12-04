@@ -1,11 +1,11 @@
 /**
  * The session API routes, called as Next calls them (route handler + request), against the fake Ollama and a
- * temporary database: starting a session, reading it back, live events, cancelling, re-judging, run history, the
- * CSV export and the prompt preview.
+ * temporary database: starting a session, reading it back, live events, cancelling, re-judging, run history and the
+ * prompt preview.
  */
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { chatReply, startFakeOllama } from '../helpers/fake-ollama';
+import { startFakeOllama } from '../helpers/fake-ollama';
 import { fakeModel, routeParams, sessionFinished } from '../helpers/sessions';
 
 const ollama = await startFakeOllama();
@@ -18,7 +18,6 @@ const rejudge = await import('@/app/api/sessions/[id]/rejudge/route');
 const prompt = await import('@/app/api/sessions/[id]/prompt/route');
 const promptFile = await import('@/app/api/sessions/[id]/prompt/file/route');
 const runs = await import('@/app/api/runs/route');
-const exportCsv = await import('@/app/api/export/route');
 const { createLive } = await import('@/lib/runner/events');
 
 afterAll(() => ollama.close());
@@ -49,10 +48,6 @@ async function runSession(body: Record<string, unknown>) {
 let textSession: string;
 beforeAll(async () => {
   ollama.routes['/api/tags'] = () => ({ models: [fakeModel('alpha:7b')] });
-  // one answer looks like a spreadsheet formula: the export must not let it run in Excel
-  ollama.replies.push(chatReply({ text: '=HYPERLINK("http://evil.example","click")' }));
-  // and two where a formula begins after a ';' or on a later line: a cell there in a ';' list-separator locale
-  ollama.replies.push(chatReply({ text: 'ok;=1+1' }), chatReply({ text: 'fine\n=1+1' }));
   textSession = await runSession({ testId: 'text-generation', lang: 'en', models: ['alpha:7b'], config: { judges: [] } });
 });
 
@@ -152,45 +147,6 @@ describe('cancel and re-judge', () => {
       routeParams({ id: textSession }),
     );
     expect(await res.json()).toEqual({ ok: true });
-  });
-});
-
-describe('GET /api/export (CSV)', () => {
-  const csv = async (q: string) => {
-    const res = await exportCsv.GET(req(`/api/export${q}`));
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    // text() would drop the BOM while decoding: keep the raw bytes to check it
-    return { res, bytes, text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes) };
-  };
-
-  it('run level: one row per run, with the execution time, as UTF-8 with a BOM for Excel', async () => {
-    const { res, bytes, text } = await csv('?testId=text-generation');
-    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
-    expect(res.headers.get('content-disposition')).toBe('attachment; filename="ollama-bench-text-generation-run.csv"');
-    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-    const [head, ...rows] = text.slice(1).trim().split('\r\n');
-    expect(head.split(',')).toEqual(expect.arrayContaining(['model', 'avg_tok_s', 'exec_ms']));
-    expect(rows.length).toBeGreaterThan(0);
-  });
-
-  it('case level: model output that looks like a formula is neutralised (CSV injection)', async () => {
-    const { text } = await csv('?testId=text-generation&level=case');
-    expect(text).not.toMatch(/(^|,)"?=HYPERLINK/m);
-    expect(text).toContain(`"'=HYPERLINK(""http://evil.example"",""click"")"`);
-  });
-
-  it('case level: a formula after a ";" or a line break is neutralised too (Excel where ";" is the list separator)', async () => {
-    const { text } = await csv('?testId=text-generation&level=case');
-    expect(text).toContain(`,ok;'=1+1\r\n`);
-    expect(text).toContain(`,"fine\n'=1+1"\r\n`);
-    // read as such an Excel reads it: a cell begins after every ';', tab or line break, and quotes don't hold a cell
-    const cells = text.slice(1).split(/[;\t\r\n]/);
-    expect(cells.filter((c) => /^[\s"]*[=+\-@]/.test(c))).toEqual([]);
-  });
-
-  it('a model name cannot break out of the download file name', async () => {
-    const { res } = await csv('?model=weird%2Fmodel%3A1b%20%22x%22');
-    expect(res.headers.get('content-disposition')).toBe('attachment; filename="ollama-bench-weird_model_1b_x_-run.csv"');
   });
 });
 

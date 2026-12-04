@@ -86,18 +86,14 @@ export function RunsTable({ runs, show }: { runs: RunRow[]; show: 'model' | 'tes
   );
 }
 
-export function ExportLinks({ query }: { query: string }) {
+export function ExportLink({ query }: { query: string }) {
   return (
-    <span className="flex gap-2 text-xs">
-      <a href={`/api/export?${query}`} className="rounded-md border border-line px-2.5 py-1 hover:border-accent hover:text-accent">
-        Export runs (CSV)
-      </a>
-      <a
-        href={`/api/export?${query}${query ? '&' : ''}level=case`}
-        className="rounded-md border border-line px-2.5 py-1 hover:border-accent hover:text-accent"
-      >
-        Export cases (CSV)
-      </a>
-    </span>
+    <a
+      href={`/api/export${query ? `?${query}` : ''}`}
+      className="rounded-md border border-line px-2.5 py-1 text-xs hover:border-accent hover:text-accent"
+      title="Every result in one file, to import into another ollama-bench"
+    >
+      Export
+    </a>
   );
 }

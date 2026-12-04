@@ -15,26 +15,26 @@ interface ImportResult {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Merges a runs CSV and a cases CSV (both from the export links) into the database, then re-renders the page. */
-export function ImportCsvButton() {
+/** Merges a transfer file (the "Export" link) into the database, then re-renders the page. */
+export function ImportButton() {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [runs, setRuns] = useState<File | null>(null);
-  const [cases, setCases] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<{ text: string; bad?: boolean; warnings?: string[] } | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!runs || !cases) return;
+    if (!file) return;
     setBusy(true);
     setMsg(null);
     try {
+      // the file is sent as it is: the server parses and checks it
       const res = await fetch('/api/import', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ runs: await runs.text(), cases: await cases.text() }),
+        body: await file.text(),
       });
       const r = (await res.json()) as ImportResult;
       if (!res.ok) throw new Error(r.error ?? `HTTP ${res.status}`);
@@ -54,18 +54,6 @@ export function ImportCsvButton() {
   }
 
   const working = busy || pending;
-  const file = (label: string, set: (f: File | null) => void) => (
-    <label className="flex flex-col gap-1">
-      <span className="text-muted">{label}</span>
-      <input
-        type="file"
-        accept=".csv,text/csv"
-        required
-        onChange={(e) => set(e.target.files?.[0] ?? null)}
-        className="text-xs file:mr-2 file:rounded-md file:border file:border-line file:bg-transparent file:px-2 file:py-1 file:text-xs"
-      />
-    </label>
-  );
 
   return (
     <>
@@ -75,9 +63,9 @@ export function ImportCsvButton() {
           dialog.current?.showModal();
         }}
         className="rounded-md border border-line px-2.5 py-1 text-xs hover:border-accent hover:text-accent"
-        title="Merge exported runs and cases CSV files into this database"
+        title="Merge results exported from another ollama-bench (Export) into this database"
       >
-        Import CSV
+        Import
       </button>
       <dialog
         ref={dialog}
@@ -85,21 +73,28 @@ export function ImportCsvButton() {
       >
         <form onSubmit={submit} className="space-y-4 p-5">
           <div>
-            <h2 className="font-semibold">Import CSV</h2>
+            <h2 className="font-semibold">Import results</h2>
             <p className="mt-1 text-xs text-muted">
-              Both files from the same export. New sessions are added, and runs missing from a session already here are merged into it;
-              results already here are kept as they are. The CSV carries no reasoning, passed checks or judge rationales, so imported
-              results lack them.
+              A file from Export, here or on another ollama-bench. New sessions are added, and runs missing from a session already here are
+              merged into it; results already here are kept as they are, so importing the same file twice adds nothing.
             </p>
           </div>
-          {file('Runs (Export runs)', setRuns)}
-          {file('Cases (Export cases)', setCases)}
+          <label className="flex flex-col gap-1">
+            <span className="text-muted">File (from Export)</span>
+            <input
+              type="file"
+              accept=".json,application/json"
+              required
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              className="text-xs file:mr-2 file:rounded-md file:border file:border-line file:bg-transparent file:px-2 file:py-1 file:text-xs"
+            />
+          </label>
           {msg && (
             <div className={`text-xs ${msg.bad ? 'text-bad' : 'text-muted'}`}>
               <p>{msg.text}</p>
               {!!msg.warnings?.length && (
                 <details className="mt-1">
-                  <summary className="cursor-pointer">{plural(msg.warnings.length, 'row')} skipped</summary>
+                  <summary className="cursor-pointer">{plural(msg.warnings.length, 'warning')}</summary>
                   <ul className="mt-1 max-h-40 list-disc overflow-y-auto pl-4">
                     {msg.warnings.map((w, i) => (
                       <li key={i}>{w}</li>
@@ -119,7 +114,7 @@ export function ImportCsvButton() {
             </button>
             <button
               type="submit"
-              disabled={working || !runs || !cases}
+              disabled={working || !file}
               className="rounded-md border border-accent px-2.5 py-1 text-accent hover:bg-accent/10 disabled:opacity-50"
             >
               {working ? 'Importing…' : 'Import'}

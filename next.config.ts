@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   experimental: {
     // src/proxy.ts runs on every request, so Next buffers each body for it, and silently cuts one past this size
-    // (default 10mb). A cases CSV import (/api/import) carries every model output.
+    // (default 10mb). An import (/api/import) carries every model output, reasoning and test data.
     proxyClientMaxBodySize: '200mb',
   },
   headers: async () => [{ source: '/:path*', headers: [{ key: 'Content-Security-Policy', value: CONTENT_SECURITY_POLICY }] }],

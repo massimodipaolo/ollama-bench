@@ -85,7 +85,7 @@ run_scores    run_id, auto_score, judge_openai, judge_google, judge_anthropic, j
 3. ✅ Structured output (6 cases, `native` / `prompt` mode) + tool use (7 cases, 5 mock tools over the FFI CSV and refund rules). Tests can declare options; each option combination gets its own leaderboard row
 4. ✅ Image recognition (8 cases: OCR, layout and reading order, visual Q&A, a hallucination trap, an accessibility description) + Document → Markdown (5 cases: CSV, PDF, DOCX, XLSX, JPG). Files are sent as AI SDK file parts through the ported `file-part.ts` policy: images native, everything else as a `<file>` text part. Judges receive images and PDFs natively. Cases can require a capability (models without it skip the case). Sessions can be re-judged.
 5. ✅ Embeddings & retrieval + Reranking (Cohere baseline) + RAG. Shared corpus (`fixtures/corpus/docs`, the reviewed reference Markdown; the 152-column XLSX is excluded) with Markdown-aware chunking (55 chunks), and 22 labeled questions in en + it (Italian over an English corpus = cross-lingual), shared by all three tests. Embeddings: timed index build, hit@1, hit@5, MRR, nDCG@10. Reranking: fixed shuffled BM25 pool of 20 candidates; embedding models score by cosine, chat models rerank listwise, Cohere joins as a blind baseline run. RAG: the generator is the model under test; retrieval (embedder + optional Cohere) is identical for all generators; checks cover key facts, citations, and an unanswerable question.
-6. ✅ History, leaderboards, charts, CSV export: `/tests/[id]` (leaderboard per language, speed-vs-quality scatter, all runs), `/models` and `/models/[...name]` (one history chart per test/language/variant, digest in the tooltip, all runs), CSV export of runs or cases (`/api/export`), leaderboards prefer the latest judged run, and capability overrides (`src/config/model-overrides.ts`).
+6. ✅ History, leaderboards, charts, export: `/tests/[id]` (leaderboard per language, speed-vs-quality scatter, all runs), `/models` and `/models/[...name]` (one history chart per test/language/variant, digest in the tooltip, all runs), JSON export and merge-import of results (`/api/export`, `/api/import`; was a CSV export of runs or cases), leaderboards prefer the latest judged run, and capability overrides (`src/config/model-overrides.ts`).
 7. ✅ CLI batch runner (`pnpm bench`): every selected test × every compatible model (or a filtered set), as sessions run through the app's API, so the GPU lock, judges, history and live view are shared with the web UI. Grouped by model, `--skip-existing` per (digest, test, lang, variant, set, suite version), the Cohere baseline once per test/language, `--all-variants`, `--dry-run`, Markdown + JSON report in `.data/reports/`.
 
 8. ✅ Follow-ups (2026-11-26):
@@ -94,7 +94,7 @@ run_scores    run_id, auto_score, judge_openai, judge_google, judge_anthropic, j
    - **web-search** test (`ollama.tools.webSearch/webFetch`; live references from npm/GitHub; preflight). Replaced
      2026-11-27 (v2) by a DuckDuckGo MCP server, since Ollama's web API needs paid credits.
    - **mcp** test (`@ai-sdk/mcp`, local stdio server with the tool-use tools + MCP Apps).
-   - SDK versions recorded per session (UI, CSV, CLI skip-existing).
+   - SDK versions recorded per session (UI, export, CLI skip-existing).
    - VS Code tasks to update the SDK packages.
    - Benchmark research in `docs/benchmark-research.md`.
 9. ✅ Public benchmarks: **OmniDocBench** (42 English pages; text NED, table cell F1, formula NED + judges), **BFCL**

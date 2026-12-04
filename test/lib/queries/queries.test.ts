@@ -104,7 +104,7 @@ describe('leaderboard (per test)', () => {
   });
 });
 
-describe('runRows (history, CSV, the CLI)', () => {
+describe('runRows (history, the CLI)', () => {
   it('completed runs of known tests only, unless asked for unfinished ones', () => {
     expect(runRows()).toHaveLength(7); // 9 seeded: one failed, one of a removed test
     expect(runRows({ includeUnfinished: true })).toHaveLength(8);

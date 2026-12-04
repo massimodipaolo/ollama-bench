@@ -81,8 +81,10 @@ pnpm verify                        # typecheck + lint + tests: before a commit, 
   the temporary database:
   - sessions: input validation (400), errors from the runner, detail and list, live events, cancel, re-judge (409
     while running);
-  - run history and the CSV export: UTF-8 BOM, file names that can't be broken by a model name, and **formula
-    injection**: model output such as `=HYPERLINK(…)` is exported as text, never as a formula;
+  - run history;
+  - export and import (`import.test.ts`): exporting what was imported gives the same file, importing twice adds
+    nothing, a session already here gets only its missing runs, file names that can't be broken by a model name, and
+    a bad file is rejected before anything is written;
   - prompt preview and attached files: inline only for safe types, `nosniff`, index validation;
   - the model list (502 when Ollama fails), sync, models in memory, unload (409 while a session needs the model),
     host default context;

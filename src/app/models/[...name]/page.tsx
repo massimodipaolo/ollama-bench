@@ -5,7 +5,7 @@ import { connection } from 'next/server';
 import { compareWithPeers, modelIndex, runRows } from '@/lib/queries';
 import { TESTS } from '@/lib/tests/registry';
 import { listOllamaModels } from '@/lib/ollama';
-import { RunsTable, ExportLinks } from '@/components/runs-table';
+import { RunsTable, ExportLink } from '@/components/runs-table';
 import { StabilityStrip } from '@/components/stability-strip';
 import { SPREAD_WARN, stabilityLines, stabilityRows } from '@/lib/stability';
 import { MoeBadge } from '@/components/moe-badge';
@@ -79,7 +79,7 @@ async function ModelView({ params, searchParams }: Pick<PageProps<'/models/[...n
           >
             Compare with…
           </Link>
-          <ExportLinks query={`model=${encodeURIComponent(name)}`} />
+          <ExportLink query={`model=${encodeURIComponent(name)}`} />
         </span>
       </div>
 

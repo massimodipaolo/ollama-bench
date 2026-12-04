@@ -125,7 +125,7 @@ docker run --rm --name ollama-bench --hostname ollama-bench -p 127.0.0.1:3300:30
    - **per session:** the sum of its runs.
 
    It's shown on the dashboard (recent runs), on the session page (header, each model, each case), in the
-   leaderboards and run tables, and in the CSV export (`exec_ms`). Runs recorded before it was measured show the run's
+   leaderboards and run tables, and in the export (`execMs`). Runs recorded before it was measured show the run's
    start → end, which never included judging (it runs alongside the next generation); their cases show none.
 
 3. Automatic checks (format, limits, exact answers, language) produce the **Auto** score (0–10).
@@ -362,7 +362,12 @@ everything already done.
 
 - `/tests/<id>`: leaderboard per language, speed vs quality (tokens/s, or latency for retrieval tests), every run.
 - `/models` and `/models/<name>`: every benchmarked model; per model, one history chart per test/language/variant.
-- `/api/export?testId=…&model=…&level=run|case`: CSV export (UTF-8 with BOM, opens in Excel).
+- `/api/export?testId=…&model=…` (**Export**): every finished session with its completed runs, case
+  results (outputs, reasoning, checks) and judgments (scores, rationales, criteria), in one file.
+- **Import** on `/models` (`POST /api/import`, the file as the body) merges such a file into the database, so results
+  can be shared between installations. Sessions it doesn't have are added; a session it has (same id) gets only the
+  runs it lacks (same model, digest and role); nothing already there is changed, so importing a file twice adds
+  nothing. Imported judgments are never reused as the cache for a new judge call.
 
 ## Updating the SDK (VS Code)
 
@@ -370,7 +375,7 @@ everything already done.
 
 - smoke) and "AI SDK: update + verify". Then "Bench: re-run after SDK update" (`pnpm bench --skip-existing`) re-runs
   every combination whose last run used other `ai` / `ai-sdk-ollama` versions. Every session records the installed
-  versions of `ai`, `@ai-sdk/*`, `ai-sdk-ollama` and the `ollama` JS client (session header, run tables, CSV), so score
+  versions of `ai`, `@ai-sdk/*`, `ai-sdk-ollama` and the `ollama` JS client (session header, run tables, export), so score
   changes can be traced to a library update.
 
 `.vscode/launch.json` (Run and Debug) groups its entries in four groups:
